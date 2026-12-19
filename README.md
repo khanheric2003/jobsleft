@@ -36,6 +36,9 @@ npm start
 
 Open **http://127.0.0.1:4311** in your browser.
 - The first account you create becomes the **Owner** account.
+- To let the extension retrieve saved site login credentials, set `EXTENSION_API_TOKEN` in `.env`
+  to a strong random value (for example, `openssl rand -hex 32`) and enter the same token in the
+  extension popup when connecting.
 
 ### Development Mode
 ```bash
