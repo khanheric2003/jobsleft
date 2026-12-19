@@ -13,6 +13,7 @@ import { type MockOllamaServer, startMockOllama } from '../helpers/mock-ollama.j
 import { type TestServerHandle, startTestServer } from '../helpers/test-server.js';
 
 describe('backend integration suite', () => {
+  const extensionApiToken = 'test-extension-token';
   let mockOllama: MockOllamaServer;
   let server: TestServerHandle;
 
@@ -23,6 +24,7 @@ describe('backend integration suite', () => {
       ollamaBaseUrl: mockOllama.baseUrl,
       ollamaModel: 'llama3.2',
       ollamaTimeoutMs: 3000,
+      extensionApiToken,
     });
   });
 
@@ -214,14 +216,20 @@ describe('backend integration suite', () => {
     // 4. Extension bridge: heartbeat, credentials, context, file, outcome
     const hbRes = await fetch(`${server.baseUrl}/api/extension/heartbeat`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-extension-token': extensionApiToken,
+      },
       body: JSON.stringify({ activeJobId: job.id, event: 'popup_connected' }),
     });
     expect(hbRes.status).toBe(200);
 
     const portalCredsRes = await fetch(`${server.baseUrl}/api/extension/credentials`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-extension-token': extensionApiToken,
+      },
       body: JSON.stringify({ url: 'http://127.0.0.1:51234/login' }),
     });
     expect(portalCredsRes.status).toBe(200);
@@ -236,12 +244,17 @@ describe('backend integration suite', () => {
 
     const unknownCredsRes = await fetch(`${server.baseUrl}/api/extension/credentials`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-extension-token': extensionApiToken,
+      },
       body: JSON.stringify({ url: 'https://unknown-site.example.org/apply' }),
     });
     expect(unknownCredsRes.status).toBe(404);
 
-    const ctxRes = await fetch(`${server.baseUrl}/api/extension/context/${job.id}`);
+    const ctxRes = await fetch(`${server.baseUrl}/api/extension/context/${job.id}`, {
+      headers: { 'x-extension-token': extensionApiToken },
+    });
     expect(ctxRes.status).toBe(200);
     const ctx = (await ctxRes.json()) as {
       job: JobPosting;
@@ -253,6 +266,7 @@ describe('backend integration suite', () => {
 
     const extFileRes = await fetch(
       `${server.baseUrl}/api/extension/resumes/${job.id}/file?format=pdf`,
+      { headers: { 'x-extension-token': extensionApiToken } },
     );
     expect(extFileRes.status).toBe(200);
     const extFile = (await extFileRes.json()) as {
@@ -271,7 +285,10 @@ describe('backend integration suite', () => {
 
     const outcomeRes = await fetch(`${server.baseUrl}/api/extension/outcome`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-extension-token': extensionApiToken,
+      },
       body: JSON.stringify({
         jobId: job.id,
         status: 'Applied',
@@ -315,6 +332,25 @@ describe('backend integration suite', () => {
       'Interviewing',
       'Rejected',
     ]);
+  });
+
+  it('does not serve saved credentials when EXTENSION_API_TOKEN is unset', async () => {
+    const unprotectedServer = await startTestServer({ extensionApiToken: '' });
+    try {
+      const response = await fetch(`${unprotectedServer.baseUrl}/api/extension/credentials`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ site: 'portal' }),
+      });
+
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({
+        ok: false,
+        code: 'EXTENSION_TOKEN_REQUIRED',
+      });
+    } finally {
+      await unprotectedServer.close();
+    }
   });
 
   it('enforces EXTENSION_API_TOKEN on all /api/extension/* routes when configured', async () => {
@@ -405,7 +441,10 @@ describe('backend integration suite', () => {
     expect(resolveSiteFromInput({ url: 'not-a-valid-url-linkedin' })).toBeNull();
     const spoofedCredsRes = await fetch(`${server.baseUrl}/api/extension/credentials`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-extension-token': extensionApiToken,
+      },
       body: JSON.stringify({ url: 'not-a-valid-url-linkedin' }),
     });
     expect(spoofedCredsRes.status).toBe(404);

@@ -21,6 +21,7 @@ const openDashboardBtn = requireEl<HTMLButtonElement>('open-dashboard-btn');
 const addCurrentJobBtn = requireEl<HTMLButtonElement>('add-current-job-btn');
 const importPageJobsBtn = requireEl<HTMLButtonElement>('import-page-jobs-btn');
 const backendUrlInput = requireEl<HTMLInputElement>('backend-url-input');
+const extensionTokenInput = requireEl<HTMLInputElement>('extension-token-input');
 const saveBackendBtn = requireEl<HTMLButtonElement>('save-backend-btn');
 const modeReviewBtn = requireEl<HTMLButtonElement>('mode-review-btn');
 const modeAutoBtn = requireEl<HTMLButtonElement>('mode-auto-btn');
@@ -367,11 +368,12 @@ async function refreshExtensionAuth(): Promise<boolean> {
   }
 }
 
-async function pingBackend(overrideUrl?: string): Promise<void> {
+async function pingBackend(overrideUrl?: string, overrideToken?: string): Promise<void> {
   connectionStatusEl.textContent = 'Connecting...';
   const res = (await chrome.runtime.sendMessage({
     type: 'PING_BACKEND',
     backendUrl: overrideUrl,
+    extensionToken: overrideToken,
   } satisfies ExtensionMessage)) as BackendPingResult;
 
   if (res?.ok && res.reachable) {
@@ -394,8 +396,14 @@ async function pingBackend(overrideUrl?: string): Promise<void> {
 }
 
 async function initPopup(): Promise<void> {
-  const stored = await chrome.storage.local.get(['backendUrl', 'submissionMode', 'activeJobId']);
+  const stored = await chrome.storage.local.get([
+    'backendUrl',
+    'extensionToken',
+    'submissionMode',
+    'activeJobId',
+  ]);
   backendUrlInput.value = (stored.backendUrl as string | undefined) || 'http://127.0.0.1:4311';
+  extensionTokenInput.value = (stored.extensionToken as string | undefined) || '';
   const mode: SubmissionMode =
     stored.submissionMode === 'auto' || stored.submissionMode === 'review'
       ? stored.submissionMode
@@ -616,14 +624,16 @@ generateCoverLetterBtn.addEventListener('click', () => {
 });
 
 saveBackendBtn.addEventListener('click', () => {
-  void pingBackend(backendUrlInput.value.trim());
+  void pingBackend(backendUrlInput.value.trim(), extensionTokenInput.value.trim());
 });
 
-backendUrlInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter') {
-    void pingBackend(backendUrlInput.value.trim());
-  }
-});
+for (const input of [backendUrlInput, extensionTokenInput]) {
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      void pingBackend(backendUrlInput.value.trim(), extensionTokenInput.value.trim());
+    }
+  });
+}
 
 modeReviewBtn.addEventListener('click', () => {
   renderModeButtons('review');

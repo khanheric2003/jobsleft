@@ -99,6 +99,15 @@ export function createExtensionRouter(store: JsonStore, config: AppConfig): Rout
         return;
       }
 
+      if (!config.extensionApiToken) {
+        res.status(503).json({
+          ok: false,
+          error: 'Configure EXTENSION_API_TOKEN to enable site credential lookup.',
+          code: 'EXTENSION_TOKEN_REQUIRED',
+        });
+        return;
+      }
+
       const body = (req.body ?? {}) as CredentialsBody;
       const resolved = resolveSiteCredentials(config, {
         url: typeof body.url === 'string' ? body.url : undefined,

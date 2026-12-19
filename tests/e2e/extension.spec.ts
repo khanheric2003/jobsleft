@@ -12,10 +12,13 @@ import {
 import { type MockOllamaServer, startMockOllama } from '../helpers/mock-ollama.js';
 import { type TestServerHandle, startTestServer } from '../helpers/test-server.js';
 
+const extensionApiToken = 'test-extension-token';
+
 async function connectPopupToBackend(popupPage: Page, backendUrl: string): Promise<void> {
   const urlInput = popupPage.getByTestId('backend-url-input');
   await expect(urlInput).toBeVisible();
   await urlInput.fill(backendUrl);
+  await popupPage.getByLabel('Extension API token').fill(extensionApiToken);
   await popupPage.getByTestId('save-backend-btn').click();
 
   await expect(popupPage.getByTestId('connection-status')).toContainText(/connected/i, {
@@ -100,6 +103,7 @@ test.describe('Chromium MV3 Extension E2E', () => {
     server = await startTestServer({
       envFile: path.resolve('fixtures/test.env'),
       ollamaBaseUrl: mockOllama.baseUrl,
+      extensionApiToken,
     });
 
     const portalSpecs = [
