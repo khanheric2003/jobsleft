@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JobsLeft</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="popup-shell">
+      <!-- Header (matching ui-sample/extension.png) -->
+      <header class="popup-header">
+        <div class="brand">
+          <span class="brand-badge" style="background:transparent;padding:0;overflow:hidden">
+            <img src="icons/icon48.png" alt="JobsLeft" width="26" height="26" style="display:block;width:100%;height:100%;object-fit:cover;border-radius:7px" />
+          </span>
+          <h1>JobsLeft</h1>
+        </div>
+        <div class="header-right">
+          <span id="connection-status" class="status-badge disconnected" data-testid="connection-status">
+            Checking...
+          </span>
+          <button type="button" id="open-sidepanel-btn" class="icon-btn" title="Dock Full Side Panel on Right">
+            ⇥
+          </button>
+          <button type="button" id="open-dashboard-btn" class="icon-btn" title="Open JobsLeft Dashboard">
+            ↗
+          </button>
+        </div>
+      </header>
+
+      <!-- Multi-user Account Bar (shown when server has user accounts enabled) -->
+      <section id="ext-auth-bar" class="compact-panel hidden">
+        <div id="ext-auth-signed-in" class="inline-row hidden" style="justify-content:space-between">
+          <span id="ext-auth-user-label" style="font-size:11.5px;font-weight:700;color:#065f46"></span>
+          <button type="button" id="ext-logout-btn" class="btn-soft-action" style="width:auto;padding:4px 10px;font-size:11px">
+            Log Out
+          </button>
+        </div>
+        <form id="ext-auth-form" class="hidden" style="display:flex;flex-direction:column;gap:6px">
+          <div style="font-size:11.5px;font-weight:700;color:#111827">Sign in to sync your JobsLeft account</div>
+          <input type="text" id="ext-login-email" placeholder="Username or email (e.g. you@example.com)" required />
+          <input type="password" id="ext-login-password" placeholder="Password" required />
+          <button type="submit" id="ext-login-btn" class="btn-save-af" style="margin-top:2px">Sign In</button>
+        </form>
+      </section>
+
+      <!-- One-Click Add Current Job & Bulk Import Card (matching ui-sample/extension.png) -->
+      <section class="hero-card">
+        <button type="button" id="add-current-job-btn" class="btn-add-job">
+          <span>+ Add This Job In One Click</span>
+          <svg class="ext-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
+          </svg>
+        </button>
+        <button type="button" id="import-page-jobs-btn" class="btn-soft-action mt-6">
+          <svg class="ext-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          <span>Import &amp; Scrape All Jobs From This Page</span>
+        </button>
+        <p class="hero-sub">See your match score and tailor your resume</p>
+      </section>
+
+      <!-- Primary Autofill CTA (matching ui-sample/extension.png) -->
+      <section class="cta-stack">
+        <button type="button" id="scan-fill-btn" class="btn-autofill" data-testid="scan-fill-btn">
+          Autofill
+        </button>
+        <div class="cta-subrow">
+          <div class="mode-toggle" role="group" aria-label="Submission Mode">
+            <button
+              type="button"
+              id="mode-review-btn"
+              class="mode-btn active"
+              aria-pressed="true"
+              data-testid="mode-review"
+            >
+              Review Before Submit
+            </button>
+            <button
+              type="button"
+              id="mode-auto-btn"
+              class="mode-btn"
+              aria-pressed="false"
+              data-testid="mode-auto"
+            >
+              Auto-Submit
+            </button>
+          </div>
+          <button type="button" id="open-apply-btn" class="btn-outline-sm" data-testid="open-apply-btn">
+            Open &amp; Apply
+          </button>
+        </div>
+      </section>
+
+      <!-- Review Before Submit Banner -->
+      <section id="review-panel" class="review-panel hidden" data-testid="review-panel">
+        <div class="review-panel-title">Review Required Before Final Submission</div>
+        <div id="review-summary-text" class="review-summary-text"></div>
+        <button
+          type="button"
+          id="confirm-submit-btn"
+          class="btn-confirm"
+          data-testid="confirm-submit-btn"
+          disabled
+        >
+          Confirm &amp; Submit
+        </button>
+      </section>
+
+      <!-- Stacked Menu Card: Your Autofill Information / Resume / Cover Letter -->
+      <section class="menu-card">
+        <!-- Row 1: Your Autofill Information -->
+        <div class="menu-section">
+          <button type="button" id="toggle-autofill-info-btn" class="menu-row-btn">
+            <span class="menu-row-left">
+              <svg class="ext-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="4" width="18" height="16" rx="2" />
+                <circle cx="9" cy="10" r="2" />
+                <path d="M6 16c0-1.6 1.3-2.5 3-2.5s3 .9 3 2.5" />
+                <line x1="14" y1="10" x2="18" y2="10" />
+                <line x1="14" y1="14" x2="18" y2="14" />
+              </svg>
+              <strong>Your Autofill Information</strong>
+            </span>
+            <span class="menu-row-right">
+              <span id="autofill-dot" class="red-dot hidden"></span>
+              <span id="autofill-chevron">›</span>
+            </span>
+          </button>
+
+          <div id="autofill-drawer" class="autofill-drawer hidden">
+            <div class="drawer-group-title">Personal &amp; Contact</div>
+            <div class="drawer-grid">
+              <label class="mini-field">First Name *<input id="af-firstName" type="text" /></label>
+              <label class="mini-field">Middle Name<input id="af-middleName" type="text" /></label>
+              <label class="mini-field">Last Name *<input id="af-lastName" type="text" /></label>
+              <label class="mini-field">Preferred First<input id="af-preferredFirstName" type="text" /></label>
+              <label class="mini-field">Preferred Last<input id="af-preferredLastName" type="text" /></label>
+              <label class="mini-field">Email *<input id="af-email" type="email" /></label>
+              <label class="mini-field">Country Code<input id="af-phoneCountryCode" type="text" placeholder="+1" /></label>
+              <label class="mini-field">Phone *<input id="af-phone" type="text" /></label>
+              <label class="mini-field">Address Line 1<input id="af-addressLine1" type="text" /></label>
+              <label class="mini-field">City<input id="af-city" type="text" /></label>
+              <label class="mini-field">State/Province<input id="af-state" type="text" /></label>
+              <label class="mini-field">Country<input id="af-country" type="text" /></label>
+              <label class="mini-field">Postal Code<input id="af-postalCode" type="text" /></label>
+              <label class="mini-field">LinkedIn URL<input id="af-linkedinUrl" type="url" /></label>
+              <label class="mini-field">GitHub URL<input id="af-githubUrl" type="url" /></label>
+              <label class="mini-field">Website URL<input id="af-portfolioUrl" type="url" /></label>
+            </div>
+
+            <div class="drawer-group-title">Education</div>
+            <div id="af-education-list" class="stack-xs"></div>
+
+            <div class="drawer-group-title">Work Experience</div>
+            <div id="af-experience-list" class="stack-xs"></div>
+
+            <div class="drawer-group-title">Work Authorization (United States &amp; Global)</div>
+            <div class="drawer-grid">
+              <label class="mini-field">Countries where you want to work?
+                <input id="af-workCountries" type="text" placeholder="Canada, United States" />
+              </label>
+              <label class="mini-field">Are you a citizen of the United States?
+                <select id="af-usCitizen">
+                  <option value="">Select...</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </label>
+              <label class="mini-field">Legally authorized to work in the US?
+                <select id="af-usAuthorized">
+                  <option value="">Select...</option>
+                  <option value="Yes">Yes</option>
+                  <option value="No">No</option>
+                </select>
+              </label>
+              <label class="mini-field">Require employer sponsorship in the US?
+                <select id="af-usSponsorship">
+                  <option value="">Select...</option>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                </select>
+              </label>
+              <label class="mini-field">Authorization basis
+                <input id="af-authorizationBasis" type="text" placeholder="e.g. TN Visa / Canadian Citizen / OPT" />
+              </label>
+              <label class="mini-field">Exact Salary ($)
+                <input id="af-exactSalary" type="text" placeholder="70,000" />
+              </label>
+              <label class="mini-field">When can you start?
+                <input id="af-earliestStartDate" type="text" placeholder="02/01/2027" />
+              </label>
+            </div>
+
+            <div class="drawer-group-title">EEO &amp; Voluntary Self-Identification</div>
+            <div class="drawer-grid">
+              <label class="mini-field">Do you have a disability? *
+                <select id="af-disability">
+                  <option value="">Select...</option>
+                  <option value="No, I do not have a disability">No, I do not have a disability</option>
+                  <option value="Yes, I have a disability">Yes, I have a disability</option>
+                  <option value="I do not wish to answer">I do not wish to answer</option>
+                </select>
+              </label>
+              <label class="mini-field">Are you a veteran? *
+                <select id="af-veteran">
+                  <option value="">Select...</option>
+                  <option value="I am not a protected veteran">I am not a protected veteran</option>
+                  <option value="I identify as one or more of the classifications of a protected veteran">Protected veteran</option>
+                  <option value="I don't wish to answer">I don't wish to answer</option>
+                </select>
+              </label>
+              <label class="mini-field">What is your gender? *
+                <select id="af-gender">
+                  <option value="">Select...</option>
+                  <option value="Male">Male</option>
+                  <option value="Female">Female</option>
+                  <option value="Non-binary">Non-binary</option>
+                  <option value="Decline to self-identify">Decline to self-identify</option>
+                </select>
+              </label>
+              <label class="mini-field">Do you identify as LGBTQ+? *
+                <select id="af-lgbtq">
+                  <option value="">Select...</option>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="Prefer not to say">Prefer not to say</option>
+                </select>
+              </label>
+              <label class="mini-field">Are you Hispanic/Latino? *
+                <select id="af-hispanicLatino">
+                  <option value="">Select...</option>
+                  <option value="No">No</option>
+                  <option value="Yes">Yes</option>
+                  <option value="Decline to self-identify">Decline to self-identify</option>
+                </select>
+              </label>
+              <label class="mini-field">How would you identify your race? *
+                <select id="af-race">
+                  <option value="">Select...</option>
+                  <option value="Asian">Asian</option>
+                  <option value="Black or African American">Black or African American</option>
+                  <option value="Hispanic or Latino">Hispanic or Latino</option>
+                  <option value="White">White</option>
+                  <option value="Two or More Races">Two or More Races</option>
+                  <option value="Native American or Alaska Native">Native American or Alaska Native</option>
+                  <option value="Native Hawaiian or Other Pacific Islander">Native Hawaiian or Other Pacific Islander</option>
+                  <option value="Decline to self-identify">Decline to self-identify</option>
+                </select>
+              </label>
+              <label class="mini-field">Sexual orientation (comma-separated) *
+                <input id="af-sexualOrientation" type="text" placeholder="e.g. Heterosexual / Decline" />
+              </label>
+              <label class="mini-field">What Are Your Pronouns?
+                <select id="af-pronouns">
+                  <option value="">Select...</option>
+                  <option value="He/Him">He/Him</option>
+                  <option value="She/Her">She/Her</option>
+                  <option value="They/Them">They/Them</option>
+                  <option value="Prefer not to say">Prefer not to say</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="mini-field mt-6">
+              Anything else we should know?
+              <textarea id="af-additionalInfo" rows="3"></textarea>
+            </label>
+
+            <div class="drawer-group-title">Sign-up Info (Workday / Taleo — Stored Locally)</div>
+            <div class="drawer-grid">
+              <label class="mini-field">Registration Email<input id="af-signupEmail" type="email" /></label>
+              <label class="mini-field">Password<input id="af-signupPassword" type="password" placeholder="Stored locally only" /></label>
+            </div>
+
+            <button type="button" id="save-autofill-info-btn" class="btn-save-af">
+              Save Autofill Information
+            </button>
+          </div>
+        </div>
+
+        <!-- Row 2: Resume -->
+        <div class="menu-section">
+          <div class="menu-row-static">
+            <span class="menu-row-left">
+              <svg class="ext-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="13" y2="17" />
+              </svg>
+              <strong>Resume</strong>
+            </span>
+          </div>
+          <div class="menu-body">
+            <select id="job-select" data-testid="job-select" aria-label="Active Job & Tailored Resume">
+              <option value="">Loading jobs...</option>
+            </select>
+            <button type="button" id="generate-custom-resume-btn" class="btn-soft-action">
+              <svg class="ext-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
+              </svg>
+              <span>Generate Custom Resume</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Row 3: Cover Letter -->
+        <div class="menu-section">
+          <div class="menu-row-static">
+            <span class="menu-row-left">
+              <svg class="ext-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <polyline points="3 7 12 13 21 7" />
+              </svg>
+              <strong>Cover Letter</strong>
+            </span>
+          </div>
+          <div class="menu-body">
+            <button type="button" id="generate-cover-letter-btn" class="btn-soft-action">
+              <svg class="ext-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3z" />
+              </svg>
+              <span>Generate Cover Letter</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Companion Backend & Target Tab Controls -->
+      <section class="panel compact-panel">
+        <div class="inline-row">
+          <input
+            id="backend-url-input"
+            type="url"
+            placeholder="http://127.0.0.1:4311"
+            data-testid="backend-url-input"
+            aria-label="Companion Backend URL"
+          />
+          <button type="button" id="save-backend-btn" class="btn-outline-sm" data-testid="save-backend-btn">
+            Connect
+          </button>
+        </div>
+        <div class="inline-row mt-6">
+          <select id="target-tab-select" data-testid="target-tab-select" aria-label="Target Browser Tab">
+            <option value="">No open HTTP(S) tabs</option>
+          </select>
+          <button type="button" id="refresh-tabs-btn" class="btn-outline-sm" title="Refresh Tabs">
+            ↻
+          </button>
+        </div>
+        <div id="extension-status" class="status-log mt-6" data-testid="extension-status">
+          Ready. Click Autofill on any job application page.
+        </div>
+      </section>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

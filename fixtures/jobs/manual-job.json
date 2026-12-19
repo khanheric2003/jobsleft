@@ -1,0 +1,13 @@
+{
+  "title": "Senior Full Stack Engineer — AI Tooling",
+  "company": "BeaconLabs",
+  "location": "Remote",
+  "remoteType": "remote",
+  "salaryRange": "$165,000 - $195,000",
+  "url": "https://beaconlabs.example.com/careers/senior-fullstack",
+  "applyUrl": "https://boards.greenhouse.io/beaconlabs/jobs/9001",
+  "atsType": "greenhouse",
+  "description": "Build developer tooling and companion web apps with TypeScript, React, Node.js, PostgreSQL, Docker, and Kubernetes.",
+  "requiredSkills": ["TypeScript", "React", "Node.js", "PostgreSQL", "Kubernetes"],
+  "preferredSkills": ["Docker", "Playwright", "GraphQL"]
+}

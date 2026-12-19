@@ -1,0 +1,350 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import type { BaseResumeRecord } from '../../shared/types.js';
+import { apiClient } from '../api/client.js';
+import { BaseResumeEditor } from './BaseResumeEditor.js';
+
+interface ResumeLibraryViewProps {
+  onLibraryChanged?: () => Promise<void> | void;
+}
+
+function formatRelativeDate(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 2) return 'Just now';
+  if (mins < 60) return `${mins} mins ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hours ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
+export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryChanged }) => {
+  const [resumes, setResumes] = useState<BaseResumeRecord[]>([]);
+  const [editingResumeId, setEditingResumeId] = useState<string | null>(null);
+  const [projectFiles, setProjectFiles] = useState<
+    Array<{ folder: string; filename: string; relativePath: string }>
+  >([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newTargets, setNewTargets] = useState('Software Developer, Software Engineer');
+  const [newRawText, setNewRawText] = useState('');
+  const [selectedProjectFile, setSelectedProjectFile] = useState('');
+  const [uploadedFilename, setUploadedFilename] = useState('');
+  const [uploadedFileBase64, setUploadedFileBase64] = useState('');
+  const [setPrimaryOnAdd, setSetPrimaryOnAdd] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const loadLibrary = useCallback(async () => {
+    try {
+      const res = await apiClient.listBaseResumes();
+      setResumes(res.resumes);
+      setProjectFiles(res.projectFiles);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load resume library');
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadLibrary();
+  }, [loadLibrary]);
+
+  async function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadedFilename(file.name);
+    if (!newName.trim()) {
+      setNewName(file.name.replace(/\.[^.]+$/, ''));
+    }
+    if (/\.(txt|md|json)$/i.test(file.name)) {
+      const text = await file.text();
+      setNewRawText(text);
+      setUploadedFileBase64('');
+    } else {
+      // Read PDF / DOCX binary as base64 so backend extracts & parses all sections
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => reject(new Error('Failed to read file'));
+        reader.readAsDataURL(file);
+      });
+      setUploadedFileBase64(dataUrl);
+    }
+  }
+
+  async function handleAddResume(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await apiClient.addBaseResume({
+        name: newName.trim() || undefined,
+        targetJobTitles: newTargets.trim() || undefined,
+        rawText: newRawText.trim() || undefined,
+        fileBase64: uploadedFileBase64 || undefined,
+        sourceFilename: uploadedFilename || undefined,
+        projectFilePath: selectedProjectFile || undefined,
+        setPrimary: setPrimaryOnAdd,
+      });
+      await loadLibrary();
+      if (onLibraryChanged) await onLibraryChanged();
+      setShowAddForm(false);
+      setNewName('');
+      setNewRawText('');
+      setSelectedProjectFile('');
+      setUploadedFilename('');
+      setUploadedFileBase64('');
+      setSetPrimaryOnAdd(false);
+      const stats = res.parsedStats;
+      const engine =
+        res.parsedBy === 'ollama'
+          ? 'AI (Ollama)'
+          : res.parsedBy === 'deterministic'
+            ? 'Local Parser'
+            : '';
+      setNotice(
+        stats
+          ? `Scanned & saved "${res.resume.name}"${engine ? ` via ${engine}` : ''} (${stats.experienceCount} experience, ${stats.projectsCount} projects, ${stats.skillsCount} skills, ${stats.educationCount} education).`
+          : `Added "${res.resume.name}" to your Resume Library.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to add resume');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSetPrimary(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiClient.setPrimaryBaseResume(id);
+      setResumes(res.resumes);
+      if (onLibraryChanged) await onLibraryChanged();
+      setNotice('Updated primary resume and recomputed job match scores.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to set primary resume');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDelete(id: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await apiClient.deleteBaseResume(id);
+      setResumes(res.resumes);
+      if (onLibraryChanged) await onLibraryChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete resume');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const activeEditingResume = editingResumeId
+    ? resumes.find((r) => r.id === editingResumeId) ?? null
+    : null;
+
+  if (activeEditingResume) {
+    return (
+      <BaseResumeEditor
+        key={activeEditingResume.id}
+        resume={activeEditingResume}
+        canDelete={resumes.length > 1}
+        onBack={() => setEditingResumeId(null)}
+        onSaved={async (_updated, allResumes) => {
+          setResumes(allResumes);
+          if (onLibraryChanged) await onLibraryChanged();
+        }}
+        onSetPrimary={async (id) => {
+          await handleSetPrimary(id);
+        }}
+        onDeleted={async (id) => {
+          await handleDelete(id);
+          setEditingResumeId(null);
+        }}
+      />
+    );
+  }
+
+  return (
+    <section className="card resume-library-card" data-testid="resume-library-view">
+      <div className="row-between" style={{ marginBottom: 14 }}>
+        <div className="row-wrap">
+          <span className="resume-hex-badge" aria-hidden="true">
+            A
+          </span>
+          <strong>
+            You have {resumes.length} resume{resumes.length === 1 ? '' : 's'} saved.
+          </strong>
+        </div>
+        <button
+          type="button"
+          className="btn btn-mint btn-sm"
+          onClick={() => setShowAddForm((prev) => !prev)}
+          data-testid="add-base-resume-btn"
+        >
+          {showAddForm ? 'Close' : '+ Add Resume'}
+        </button>
+      </div>
+
+      {error && <div className="alert alert-error">{error}</div>}
+      {notice && <div className="alert alert-success">{notice}</div>}
+
+      {showAddForm && (
+        <form onSubmit={(e) => void handleAddResume(e)} className="subcard stack-sm" style={{ marginBottom: 16 }}>
+          <div className="form-grid">
+            <label className="field">
+              <span>Resume Name</span>
+              <input
+                type="text"
+                placeholder="e.g. Software_Engineer_Resume_2026"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Target Job Titles</span>
+              <input
+                type="text"
+                placeholder="Software Developer, Full-Stack Engineer, Data Scientist"
+                value={newTargets}
+                onChange={(e) => setNewTargets(e.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Upload From Computer (.pdf, .txt, .md, .docx)</span>
+              <input type="file" accept=".pdf,.txt,.md,.json,.docx" onChange={(e) => void handleFileInput(e)} />
+            </label>
+            {projectFiles.length > 0 && (
+              <label className="field">
+                <span>Or Import From Project Folder (sample-resume / resumes)</span>
+                <select
+                  value={selectedProjectFile}
+                  onChange={(e) => {
+                    setSelectedProjectFile(e.target.value);
+                    if (e.target.value && !newName.trim()) {
+                      const base = e.target.value.split('/').pop()?.replace(/\.[^.]+$/, '') ?? '';
+                      setNewName(base);
+                    }
+                  }}
+                >
+                  <option value="">Select a project file...</option>
+                  {projectFiles.map((f) => (
+                    <option key={f.relativePath} value={f.relativePath}>
+                      {f.relativePath}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <label className="field">
+            <span>Optional Resume Text (paste to extract keywords)</span>
+            <textarea
+              rows={3}
+              placeholder="Paste text or leave blank to clone your current Master Resume sections..."
+              value={newRawText}
+              onChange={(e) => setNewRawText(e.target.value)}
+            />
+          </label>
+          <div className="row-between">
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={setPrimaryOnAdd}
+                onChange={(e) => setSetPrimaryOnAdd(e.target.checked)}
+              />
+              <span>Set as ★ PRIMARY resume</span>
+            </label>
+            <button type="submit" className="btn btn-mint btn-sm" disabled={busy}>
+              {busy ? 'Saving...' : 'Save to Resume Library'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ overflowX: 'auto' }}>
+        <table className="tracker-table resume-library-table">
+          <thead>
+            <tr>
+              <th>Resume</th>
+              <th>Target Job Title</th>
+              <th>Last Modified</th>
+              <th>Created</th>
+              <th style={{ textAlign: 'right' }}>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {resumes.map((r) => (
+              <tr
+                key={r.id}
+                className="resume-library-row-clickable"
+                onClick={() => setEditingResumeId(r.id)}
+                data-testid={`base-resume-row-${r.id}`}
+              >
+                <td>
+                  <div className="row-wrap">
+                    <span className="resume-hex-badge">A</span>
+                    <button
+                      type="button"
+                      className="resume-row-title-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingResumeId(r.id);
+                      }}
+                    >
+                      {r.name}
+                    </button>
+                    {r.isPrimary && <span className="pill pill-mint-soft">★ PRIMARY</span>}
+                    <span className="pill pill-mint-soft">Ready</span>
+                  </div>
+                </td>
+                <td className="muted-sm">{r.targetJobTitles || '—'}</td>
+                <td className="muted-sm">{formatRelativeDate(r.updatedAt)}</td>
+                <td className="muted-sm">{formatRelativeDate(r.createdAt)}</td>
+                <td style={{ textAlign: 'right' }} onClick={(e) => e.stopPropagation()}>
+                  <div className="row-wrap" style={{ justifyContent: 'flex-end' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={() => setEditingResumeId(r.id)}
+                    >
+                      Edit
+                    </button>
+                    {!r.isPrimary && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={busy}
+                        onClick={() => void handleSetPrimary(r.id)}
+                      >
+                        Set Primary
+                      </button>
+                    )}
+                    {resumes.length > 1 && (
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline btn-sm"
+                        disabled={busy}
+                        onClick={() => void handleDelete(r.id)}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+};

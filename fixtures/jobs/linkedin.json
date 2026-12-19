@@ -1,0 +1,32 @@
+[
+  {
+    "externalId": "li-301",
+    "title": "Senior Software Engineer — Web Platform",
+    "company": "PulseGrid",
+    "location": "San Francisco, CA",
+    "remoteType": "hybrid",
+    "salaryRange": "$170,000 - $200,000",
+    "url": "https://www.linkedin.com/jobs/view/301",
+    "applyUrl": "https://boards.greenhouse.io/pulsegrid/jobs/301",
+    "atsType": "greenhouse",
+    "description": "Lead frontend and backend TypeScript architecture across React, Node.js, Express, PostgreSQL, Docker, and Playwright automated testing.",
+    "requiredSkills": ["TypeScript", "React", "Node.js", "PostgreSQL", "Playwright"],
+    "preferredSkills": ["Express", "Docker", "Kubernetes"],
+    "postedAt": "2026-01-12T08:00:00.000Z"
+  },
+  {
+    "externalId": "li-302",
+    "title": "Frontend Product Engineer",
+    "company": "Looma AI",
+    "location": "Seattle, WA",
+    "remoteType": "hybrid",
+    "salaryRange": "$150,000 - $180,000",
+    "url": "https://www.linkedin.com/jobs/view/302",
+    "applyUrl": "https://careers-looma.icims.com/jobs/302/apply",
+    "atsType": "icims",
+    "description": "Craft responsive React and TypeScript interfaces, GraphQL client integrations, Next.js SSR pages, and Playwright E2E coverage.",
+    "requiredSkills": ["React", "TypeScript", "GraphQL", "Next.js"],
+    "preferredSkills": ["Playwright", "TailwindCSS", "Vitest"],
+    "postedAt": "2026-01-11T17:45:00.000Z"
+  }
+]

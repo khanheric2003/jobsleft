@@ -1,0 +1,29 @@
+{
+  "fullName": "Alex Jordan",
+  "firstName": "Alex",
+  "lastName": "Jordan",
+  "email": "alex.jordan@example.com",
+  "phone": "555-014-8899",
+  "location": {
+    "city": "San Francisco",
+    "state": "CA",
+    "country": "United States"
+  },
+  "linkedinUrl": "https://linkedin.com/in/alex-jordan-dev",
+  "githubUrl": "https://github.com/alex-jordan-dev",
+  "portfolioUrl": "https://alexjordan.dev",
+  "workAuthorization": "Yes",
+  "requiresSponsorship": false,
+  "yearsOfExperience": 5,
+  "currentTitle": "Senior Full Stack Engineer",
+  "currentCompany": "CloudScale Systems",
+  "desiredSalary": "$165,000",
+  "noticePeriod": "2 weeks",
+  "willingToRelocate": true,
+  "customAnswers": {
+    "workAuthorization": "Yes",
+    "requiresSponsorship": "No",
+    "willingToRelocate": "Yes"
+  },
+  "updatedAt": "2026-01-15T10:00:00.000Z"
+}

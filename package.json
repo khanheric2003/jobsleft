@@ -1,0 +1,55 @@
+{
+  "name": "jobsleft",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "description": "Self-hosted companion web app, backend, and Chromium MV3 extension for multi-site job discovery, truthful AI resume tailoring, and automated ATS application submission.",
+  "scripts": {
+    "dev": "tsx watch src/backend/index.ts",
+    "dev:backend": "tsx watch src/backend/index.ts",
+    "dev:frontend": "vite",
+    "start": "node dist/backend/backend/index.js",
+    "build:backend": "tsc -p tsconfig.backend.json",
+    "build:frontend": "vite build",
+    "build:extension": "node scripts/build-extension.mjs",
+    "zip:extension": "node scripts/zip-extension.mjs",
+    "backup": "node scripts/backup-db.mjs",
+    "build": "npm run build:backend && npm run build:frontend && npm run build:extension",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:e2e": "playwright test",
+    "test": "npm run build && npm run test:unit && npm run test:integration && npm run test:e2e"
+  },
+  "dependencies": {
+    "adm-zip": "^0.5.18",
+    "cors": "^2.8.5",
+    "docx": "^9.1.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pdf-parse": "^2.4.5",
+    "pdfkit": "^0.16.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.1",
+    "@types/adm-zip": "^0.5.7",
+    "@types/chrome": "^0.0.313",
+    "@types/cors": "^2.8.17",
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.13.10",
+    "@types/pdfkit": "^0.13.7",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.25.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.2.0",
+    "vitest": "^3.0.8"
+  }
+}

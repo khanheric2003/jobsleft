@@ -1,0 +1,32 @@
+[
+  {
+    "externalId": "jr-401",
+    "title": "Full Stack Product Engineer",
+    "company": "Atlas Workflows",
+    "location": "Remote",
+    "remoteType": "remote",
+    "salaryRange": "$155,000 - $185,000",
+    "url": "https://jobright.ai/jobs/info/jr-401",
+    "applyUrl": "https://jobs.lever.co/atlas/401",
+    "atsType": "lever",
+    "description": "Build AI-assisted productivity apps with TypeScript, React, Node.js, PostgreSQL, AWS, and Docker. Familiarity with LLM workflows and GraphQL is a plus.",
+    "requiredSkills": ["TypeScript", "React", "Node.js", "PostgreSQL", "Docker"],
+    "preferredSkills": ["AWS", "GraphQL", "LLM"],
+    "postedAt": "2026-01-12T15:00:00.000Z"
+  },
+  {
+    "externalId": "jr-402",
+    "title": "Systems Engineer (Rust / Kubernetes)",
+    "company": "CoreMesh",
+    "location": "Austin, TX",
+    "remoteType": "onsite",
+    "salaryRange": "$175,000 - $205,000",
+    "url": "https://jobright.ai/jobs/info/jr-402",
+    "applyUrl": "https://coremesh.wd1.myworkdayjobs.com/careers/job/402",
+    "atsType": "workday",
+    "description": "Develop low-latency networking proxies in Rust on Linux, orchestrated with Kubernetes and Terraform.",
+    "requiredSkills": ["Rust", "Kubernetes", "Terraform", "Linux"],
+    "preferredSkills": ["Docker", "Go"],
+    "postedAt": "2026-01-07T11:20:00.000Z"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "externalId": "ind-201",
+    "title": "Full Stack Engineer (React / Node.js)",
+    "company": "SignalWave Analytics",
+    "location": "Remote (US)",
+    "remoteType": "remote",
+    "salaryRange": "$145,000 - $175,000",
+    "url": "https://www.indeed.com/viewjob?jk=ind201",
+    "applyUrl": "https://jobs.ashbyhq.com/signalwave/ind201",
+    "atsType": "ashby",
+    "description": "Build customer-facing analytics workflows with React, TypeScript, Node.js, REST API, and PostgreSQL. Some GraphQL federation work and CI/CD automation.",
+    "requiredSkills": ["React", "TypeScript", "Node.js", "PostgreSQL", "REST API"],
+    "preferredSkills": ["GraphQL", "CI/CD", "Vitest"],
+    "postedAt": "2026-01-11T12:00:00.000Z"
+  },
+  {
+    "externalId": "ind-202",
+    "title": "Backend Platform Engineer (Python / Kafka)",
+    "company": "DataForge",
+    "location": "New York, NY",
+    "remoteType": "onsite",
+    "salaryRange": "$155,000 - $185,000",
+    "url": "https://www.indeed.com/viewjob?jk=ind202",
+    "applyUrl": "https://dataforge.wd5.myworkdayjobs.com/careers/job/ind202",
+    "atsType": "workday",
+    "description": "Design distributed ingestion pipelines in Python, Kafka, Redis, Kubernetes, and PostgreSQL.",
+    "requiredSkills": ["Python", "Kafka", "Kubernetes", "PostgreSQL"],
+    "preferredSkills": ["Redis", "Terraform", "Docker"],
+    "postedAt": "2026-01-08T16:15:00.000Z"
+  }
+]

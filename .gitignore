@@ -1,0 +1,53 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.cache/
+
+# Local environment, secrets & runtime data
+.env
+.env.*
+*.env
+secret/
+secrets/
+.secret/
+.secrets/
+private/
+*.pem
+*.key
+*.p12
+credentials.json
+data/
+backups/
+deploy/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Personal resumes, exports & local UI samples
+resumes/
+sample-resume/
+ui-sample/
+*.pdf
+*.docx
+
+# Test & Playwright artifacts
+test-results/
+playwright-report/
+playwright/.cache/
+blob-report/
+coverage/
+
+# OS, logs & editor files
+.DS_Store
+Thumbs.db
+*.log
+*.tmp
+*.swp
+.vscode/
+.idea/
+
+# Explicitly keep example and test fixtures
+!.env.example
+!fixtures/test.env

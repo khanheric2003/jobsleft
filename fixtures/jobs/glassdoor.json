@@ -1,0 +1,32 @@
+[
+  {
+    "externalId": "gd-101",
+    "title": "Senior Full Stack TypeScript Engineer",
+    "company": "Northstar Fintech",
+    "location": "San Francisco, CA",
+    "remoteType": "hybrid",
+    "salaryRange": "$160,000 - $190,000",
+    "url": "https://www.glassdoor.com/job-listing/senior-full-stack-typescript-northstar-101",
+    "applyUrl": "https://boards.greenhouse.io/northstar/jobs/101",
+    "atsType": "greenhouse",
+    "description": "Join Northstar Fintech to build high-throughput web applications with TypeScript, React, Node.js, Express, and PostgreSQL on AWS. Experience with Playwright and Docker is valued.",
+    "requiredSkills": ["TypeScript", "React", "Node.js", "PostgreSQL", "AWS"],
+    "preferredSkills": ["Docker", "Playwright", "GraphQL"],
+    "postedAt": "2026-01-10T09:00:00.000Z"
+  },
+  {
+    "externalId": "gd-102",
+    "title": "Staff Infrastructure & Kubernetes Engineer",
+    "company": "Vertex Cloud",
+    "location": "Remote",
+    "remoteType": "remote",
+    "salaryRange": "$185,000 - $220,000",
+    "url": "https://www.glassdoor.com/job-listing/staff-infrastructure-kubernetes-vertex-102",
+    "applyUrl": "https://jobs.lever.co/vertex/102",
+    "atsType": "lever",
+    "description": "Own multi-region Kubernetes clusters, Terraform infrastructure-as-code, Go control plane services, and Kafka event pipelines on GCP and AWS.",
+    "requiredSkills": ["Kubernetes", "Terraform", "Go", "Docker", "AWS"],
+    "preferredSkills": ["Kafka", "GCP", "Linux"],
+    "postedAt": "2026-01-09T14:30:00.000Z"
+  }
+]
