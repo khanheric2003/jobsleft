@@ -13,6 +13,7 @@ jobs:
 
       - name: Copy .env and rebuild
         run: |
+          mkdir -p /home/khanhbui/jobsleft-data/data
           cp /home/khanhbui/jobsleft-data/.env .env
           docker compose up -d --build
           docker image prune -f

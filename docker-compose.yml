@@ -1,0 +1,19 @@
+services:
+  jobsleft:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jobsleft
+    restart: unless-stopped
+    # Host networking on Raspberry Pi lets JobsLeft reach Ollama at 127.0.0.1:11434
+    # and lets Cloudflare Tunnel reach JobsLeft at 127.0.0.1:4311 out of the box.
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      HOST: 127.0.0.1
+      PORT: 4311
+      DATA_DIR: /app/data
+    volumes:
+      - /home/khanhbui/jobsleft-data/data:/app/data
