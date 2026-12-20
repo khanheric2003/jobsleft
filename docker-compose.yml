@@ -16,4 +16,4 @@ services:
       PORT: 4311
       DATA_DIR: /app/data
     volumes:
-      - /home/khanhbui/jobsleft-data/data:/app/data
+      - ${JOBSLEFT_DATA_DIR:-./data}:/app/data
