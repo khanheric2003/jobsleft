@@ -166,6 +166,7 @@ export const apiClient = {
     ok: true;
     authenticated: boolean;
     hasUsers: boolean;
+    requireAuth?: boolean;
     user: AuthUser | null;
   }> {
     return requestJson('/api/auth/me');

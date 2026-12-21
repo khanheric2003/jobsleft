@@ -22,7 +22,26 @@ interface UpdateConfigBody {
 export function createConfigRouter(store: JsonStore, config: AppConfig): Router {
   const router = Router();
 
-  async function buildConfigPayload() {
+  function filterModelsForUser(
+    models: Array<{ name: string; sizeBytes?: number; parameterSize?: string }>,
+    targetUrl: string,
+    locals: { hasUsers?: boolean; authUser?: { role?: string } },
+  ) {
+    const hostDefaultClean = config.ollamaBaseUrl.trim().replace(/\/+$/, '');
+    const isHostDefault = targetUrl.trim().replace(/\/+$/, '') === hostDefaultClean;
+    const isNonOwner = Boolean(locals.hasUsers && locals.authUser?.role !== 'owner');
+
+    if (isHostDefault && isNonOwner) {
+      const exact = models.filter((m) => m.name === config.ollamaModel);
+      if (exact.length > 0) return exact;
+      const qwenOnly = models.filter((m) => /^qwen/i.test(m.name));
+      return qwenOnly.length > 0 ? [qwenOnly[0]] : [{ name: config.ollamaModel }];
+    }
+
+    return models;
+  }
+
+  async function buildConfigPayload(locals: { hasUsers?: boolean; authUser?: { role?: string } }) {
     const data = await store.read();
     const hostDefaultBaseUrl = config.ollamaBaseUrl;
     const hostDefaultModel = config.ollamaModel;
@@ -41,6 +60,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       ollamaModel === hostDefaultModel;
 
     const ollamaStatus = await checkOllamaStatus(ollamaBaseUrl, ollamaTimeoutMs);
+    const visibleModels = filterModelsForUser(ollamaStatus.models ?? [], ollamaBaseUrl, locals);
 
     return {
       ok: true,
@@ -54,9 +74,13 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       hostDefaultModel,
       hostDefaultBaseUrl,
       recommendedLocalModels: ['qwen2.5:14b-instruct', 'llama3.1:8b'],
-      availableModels: ollamaStatus.models ?? [],
+      availableModels: visibleModels,
       configuredSites: getConfiguredSites(config),
-      ollamaStatus,
+      ollamaStatus: {
+        reachable: ollamaStatus.reachable,
+        error: ollamaStatus.error,
+        models: visibleModels,
+      },
     };
   }
 
@@ -109,11 +133,12 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
         ? validateOllamaBaseUrl(queryUrl, res.locals)
         : (data.settings.ollamaBaseUrl || config.ollamaBaseUrl).replace(/\/+$/, '');
       const status = await checkOllamaStatus(targetUrl, 3500);
+      const visibleModels = filterModelsForUser(status.models ?? [], targetUrl, res.locals);
       res.json({
         ok: true,
         baseUrl: targetUrl,
         reachable: status.reachable,
-        models: status.models ?? [],
+        models: visibleModels,
         error: status.error,
       });
     }),
@@ -122,7 +147,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
   router.get(
     '/config',
     asyncHandler(async (_req, res) => {
-      const payload = await buildConfigPayload();
+      const payload = await buildConfigPayload(res.locals);
       res.json(payload);
     }),
   );
@@ -142,6 +167,26 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       if (body.ollamaModel !== undefined) {
         if (typeof body.ollamaModel !== 'string' || !body.ollamaModel.trim()) {
           throw new HttpError(400, 'ollamaModel must be a non-empty string', 'INVALID_CONFIG');
+        }
+        const currentData = await store.read();
+        const effectiveBaseUrl = (
+          typeof body.ollamaBaseUrl === 'string' && body.ollamaBaseUrl.trim()
+            ? body.ollamaBaseUrl.trim()
+            : currentData.settings.ollamaBaseUrl || config.ollamaBaseUrl
+        ).replace(/\/+$/, '');
+        const hostDefaultClean = config.ollamaBaseUrl.trim().replace(/\/+$/, '');
+        const isNonOwner = Boolean(res.locals.hasUsers && res.locals.authUser?.role !== 'owner');
+        if (
+          isNonOwner &&
+          body.resetOllamaToHostDefault !== true &&
+          effectiveBaseUrl === hostDefaultClean &&
+          body.ollamaModel.trim() !== config.ollamaModel
+        ) {
+          throw new HttpError(
+            403,
+            `On the shared host Ollama, only the default model (${config.ollamaModel}) is available. Enter your own Ollama Base URL to use other models.`,
+            'FORBIDDEN',
+          );
         }
       }
 
@@ -195,7 +240,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
         }
       });
 
-      const payload = await buildConfigPayload();
+      const payload = await buildConfigPayload(res.locals);
       res.json(payload);
     }),
   );

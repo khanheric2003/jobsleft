@@ -52,6 +52,7 @@ export const App: React.FC = () => {
   const [authChecked, setAuthChecked] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [hasUsers, setHasUsers] = useState(false);
+  const [requireAuth, setRequireAuth] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(false);
   const [ollamaTipDismissed, setOllamaTipDismissed] = useState(false);
 
@@ -148,8 +149,10 @@ export const App: React.FC = () => {
       .then((me) => {
         setAuthUser(me.user);
         setHasUsers(me.hasUsers);
+        const mustAuth = Boolean(me.requireAuth ?? me.hasUsers);
+        setRequireAuth(mustAuth);
         setAuthChecked(true);
-        if (!me.hasUsers || me.authenticated) {
+        if (!mustAuth || me.authenticated) {
           void loadAll();
         }
       })
@@ -161,7 +164,7 @@ export const App: React.FC = () => {
   }, [loadAll]);
 
   useEffect(() => {
-    if (!authChecked || (hasUsers && !authUser) || showAuthScreen) return;
+    if (!authChecked || ((requireAuth || hasUsers) && !authUser) || showAuthScreen) return;
     const timer = window.setInterval(() => {
       void refreshHealthAndConfig();
       void refreshApplications();
@@ -247,12 +250,12 @@ export const App: React.FC = () => {
     );
   }
 
-  if ((hasUsers && !authUser) || showAuthScreen) {
+  if (((requireAuth || hasUsers) && !authUser) || showAuthScreen) {
     return (
       <AuthView
         hasUsers={hasUsers}
         onAuthenticated={handleAuthenticated}
-        onCancel={!hasUsers && showAuthScreen ? () => setShowAuthScreen(false) : undefined}
+        onCancel={!requireAuth && !hasUsers && showAuthScreen ? () => setShowAuthScreen(false) : undefined}
       />
     );
   }

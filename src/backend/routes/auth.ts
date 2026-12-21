@@ -80,6 +80,7 @@ export function createAuthRouter(
         ok: true,
         authenticated: Boolean(user),
         hasUsers,
+        requireAuth: hasUsers || process.env.NODE_ENV === 'production',
         user,
       });
     }),
