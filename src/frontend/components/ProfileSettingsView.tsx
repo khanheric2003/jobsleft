@@ -124,7 +124,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
       if (res.reachable) {
         setScanStatusText(
           res.models.length > 0
-            ? `Found ${res.models.length} local model${res.models.length === 1 ? '' : 's'}.`
+            ? `Found ${res.models.length} available model${res.models.length === 1 ? '' : 's'}.`
             : 'Connected to Ollama, but no models are installed yet (run `ollama pull ...`).',
         );
       } else {
@@ -142,13 +142,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
       Boolean(config?.hostDefaultModel && m.name === config.hostDefaultModel) ||
       /(?:^|[:\-_])3b(?:$|[:\-_])/i.test(m.name) ||
       /^3(?:\.\d+)?B$/i.test(m.parameterSize ?? '');
-    const displayName = isDefaultModel ? `${m.name}-default` : m.name;
-    const parts: string[] = [];
-    if (m.parameterSize) parts.push(m.parameterSize);
-    if (typeof m.sizeBytes === 'number' && m.sizeBytes > 0) {
-      parts.push(`${(m.sizeBytes / (1024 ** 3)).toFixed(1)} GB`);
-    }
-    return parts.length > 0 ? `${displayName} (${parts.join(' · ')})` : displayName;
+    return isDefaultModel ? `${m.name}-default` : m.name;
   }
 
   async function handleSaveProfile(event: React.FormEvent) {
@@ -293,7 +287,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                   Ollama Model
                   {availableModels.length > 0 && !customModelMode && (
                     <span className="muted-sm" style={{ marginLeft: 6, fontWeight: 400 }}>
-                      ({availableModels.length} local)
+                      ({availableModels.length} available)
                     </span>
                   )}
                 </span>
