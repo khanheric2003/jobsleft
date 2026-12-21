@@ -138,12 +138,17 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   }
 
   function formatModelLabel(m: OllamaModelInfo): string {
+    const isDefaultModel =
+      Boolean(config?.hostDefaultModel && m.name === config.hostDefaultModel) ||
+      /(?:^|[:\-_])3b(?:$|[:\-_])/i.test(m.name) ||
+      /^3(?:\.\d+)?B$/i.test(m.parameterSize ?? '');
+    const displayName = isDefaultModel ? `${m.name}-default` : m.name;
     const parts: string[] = [];
     if (m.parameterSize) parts.push(m.parameterSize);
     if (typeof m.sizeBytes === 'number' && m.sizeBytes > 0) {
       parts.push(`${(m.sizeBytes / (1024 ** 3)).toFixed(1)} GB`);
     }
-    return parts.length > 0 ? `${m.name} (${parts.join(' · ')})` : m.name;
+    return parts.length > 0 ? `${displayName} (${parts.join(' · ')})` : displayName;
   }
 
   async function handleSaveProfile(event: React.FormEvent) {

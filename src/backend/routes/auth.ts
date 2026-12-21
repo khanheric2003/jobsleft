@@ -2,9 +2,9 @@ import { type Request, type Response, Router } from 'express';
 import { HttpError } from '../../shared/constants.js';
 import { asyncHandler } from '../config.js';
 import {
-  type AuthStore,
+  type IAuthStore,
+  type IStoreManager,
   SESSION_COOKIE_NAME,
-  type UserStoreManager,
   extractSessionTokenFromRequest,
 } from '../storage/auth-store.js';
 
@@ -58,8 +58,8 @@ function createSimpleRateLimiter(maxHits: number, windowMs: number) {
 }
 
 export function createAuthRouter(
-  authStore: AuthStore,
-  storeManager: UserStoreManager,
+  authStore: IAuthStore,
+  storeManager: IStoreManager,
 ): Router {
   const router = Router();
   const limitLogin = createSimpleRateLimiter(20, 15 * 60 * 1000);
@@ -72,11 +72,14 @@ export function createAuthRouter(
         cookie: req.headers.cookie,
         authorization: req.headers.authorization,
       });
-      const user = authStore.getUserBySession(token);
+      const [user, hasUsers] = await Promise.all([
+        authStore.getUserBySession(token),
+        authStore.hasUsers(),
+      ]);
       res.json({
         ok: true,
         authenticated: Boolean(user),
-        hasUsers: authStore.hasUsers(),
+        hasUsers,
         user,
       });
     }),
@@ -111,9 +114,9 @@ export function createAuthRouter(
         );
       }
 
-      let result: ReturnType<AuthStore['registerUser']>;
+      let result: Awaited<ReturnType<IAuthStore['registerUser']>>;
       try {
-        result = authStore.registerUser({ email: rawId, password, displayName });
+        result = await authStore.registerUser({ email: rawId, password, displayName });
       } catch (err) {
         if (err instanceof Error && err.message === 'EMAIL_EXISTS') {
           throw new HttpError(
@@ -153,7 +156,7 @@ export function createAuthRouter(
         throw new HttpError(400, 'Username/email and password are required.', 'VALIDATION_ERROR');
       }
 
-      const result = authStore.loginUser({ email: rawId, password });
+      const result = await authStore.loginUser({ email: rawId, password });
       if (!result) {
         throw new HttpError(401, 'Invalid username/email or password.', 'INVALID_CREDENTIALS');
       }
@@ -176,7 +179,7 @@ export function createAuthRouter(
         authorization: req.headers.authorization,
       });
       if (token) {
-        authStore.deleteSession(token);
+        await authStore.deleteSession(token);
       }
       clearSessionCookie(req, res);
       res.json({ ok: true });
@@ -190,7 +193,7 @@ export function createAuthRouter(
         cookie: req.headers.cookie,
         authorization: req.headers.authorization,
       });
-      const user = authStore.getUserBySession(token);
+      const user = await authStore.getUserBySession(token);
       if (!user) {
         throw new HttpError(401, 'Authentication required.', 'AUTH_REQUIRED');
       }
@@ -205,7 +208,7 @@ export function createAuthRouter(
           'VALIDATION_ERROR',
         );
       }
-      const ok = authStore.changePassword(user.id, currentPassword, newPassword);
+      const ok = await authStore.changePassword(user.id, currentPassword, newPassword);
       if (!ok) {
         throw new HttpError(401, 'Current password is incorrect.', 'INVALID_CREDENTIALS');
       }

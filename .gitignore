@@ -17,6 +17,7 @@ private/
 *.p12
 credentials.json
 data/
+pgdata/
 backups/
 deploy/
 *.db

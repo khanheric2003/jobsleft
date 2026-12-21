@@ -9,6 +9,49 @@ import { JsonStore } from './json-store.js';
 export const SESSION_COOKIE_NAME = 'jobsleft_session';
 const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 
+export interface IWorkspaceStore {
+  init(): Promise<StoreData>;
+  read(): Promise<StoreData>;
+  update<T>(mutator: (draft: StoreData) => T | Promise<T>): Promise<T>;
+  close(): void;
+}
+
+export interface IAuthStore {
+  close(): void | Promise<void>;
+  countUsers(): number | Promise<number>;
+  hasUsers(): boolean | Promise<boolean>;
+  registerUser(params: {
+    email: string;
+    password: string;
+    displayName?: string;
+  }):
+    | { user: AuthUser; sessionToken: string }
+    | Promise<{ user: AuthUser; sessionToken: string }>;
+  loginUser(params: {
+    email: string;
+    password: string;
+  }):
+    | { user: AuthUser; sessionToken: string }
+    | null
+    | Promise<{ user: AuthUser; sessionToken: string } | null>;
+  getUserBySession(token: string | null | undefined): AuthUser | null | Promise<AuthUser | null>;
+  deleteSession(token: string | null | undefined): void | Promise<void>;
+  cleanupExpiredSessions(): void | number | Promise<void | number>;
+  changePassword(
+    userId: string,
+    currentPassword: string,
+    newPassword: string,
+  ): boolean | Promise<boolean>;
+}
+
+export interface IStoreManager {
+  getStoreForUser(user: AuthUser): Promise<IWorkspaceStore>;
+  runWithStore<T>(store: IWorkspaceStore, fn: () => T): T;
+  getActiveStore(): IWorkspaceStore;
+  closeAll(): void | Promise<void>;
+  createScopedStoreProxy(): IWorkspaceStore;
+}
+
 interface UserRow {
   id: string;
   email: string;
@@ -45,7 +88,7 @@ function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(actual, expected);
 }
 
-export class AuthStore {
+export class AuthStore implements IAuthStore {
   public readonly filePath: string;
   private db: DatabaseSync | null = null;
 
@@ -231,7 +274,7 @@ export class AuthStore {
   }
 }
 
-export class UserStoreManager {
+export class UserStoreManager implements IStoreManager {
   private readonly dataDir: string;
   public readonly ownerStore: JsonStore;
   private readonly userStores = new Map<string, JsonStore>();

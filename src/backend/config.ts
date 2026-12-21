@@ -18,6 +18,7 @@ export interface AppConfig {
   port: number;
   host: string;
   dataDir: string;
+  databaseUrl: string;
   fixturesJobsDir: string;
   ollamaBaseUrl: string;
   ollamaModel: string;
@@ -190,6 +191,7 @@ export function createConfig(options: CreateConfigOptions = {}): AppConfig {
     port: options.port ?? parseInteger(envSource.PORT, 4311),
     host: options.host ?? envSource.HOST ?? '127.0.0.1',
     dataDir,
+    databaseUrl: (options.databaseUrl ?? envSource.DATABASE_URL ?? '').trim(),
     fixturesJobsDir,
     ollamaBaseUrl: (
       options.ollamaBaseUrl ??

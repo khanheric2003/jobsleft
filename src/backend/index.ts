@@ -13,13 +13,15 @@ async function main() {
 
   const shutdown = () => {
     server.close(() => {
-      try {
-        (app.locals.storeManager as { closeAll?: () => void } | undefined)?.closeAll?.();
-        (app.locals.authStore as { close?: () => void } | undefined)?.close?.();
-      } catch {
-        // Best-effort clean SQLite shutdown
-      }
-      process.exit(0);
+      void (async () => {
+        try {
+          await (app.locals.storeManager as { closeAll?: () => void | Promise<void> } | undefined)?.closeAll?.();
+          await (app.locals.authStore as { close?: () => void | Promise<void> } | undefined)?.close?.();
+        } catch {
+          // Best-effort clean DB shutdown
+        }
+        process.exit(0);
+      })();
     });
   };
 

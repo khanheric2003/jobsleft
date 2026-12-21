@@ -25,6 +25,7 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/fixtures ./fixtures
 COPY --from=builder /app/scripts/backup-db.mjs ./scripts/backup-db.mjs
+COPY --from=builder /app/scripts/migrate-sqlite-to-pg.mjs ./scripts/migrate-sqlite-to-pg.mjs
 
 RUN mkdir -p /app/data
 

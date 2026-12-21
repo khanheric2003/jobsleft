@@ -24,10 +24,14 @@ import { createJobsRouter } from './routes/jobs.js';
 import { createProfileRouter } from './routes/profile.js';
 import {
   AuthStore,
+  type IAuthStore,
+  type IStoreManager,
+  type IWorkspaceStore,
   UserStoreManager,
   extractSessionTokenFromRequest,
 } from './storage/auth-store.js';
 import { JsonStore } from './storage/json-store.js';
+import { createPostgresStorage } from './storage/postgres-store.js';
 
 export interface CreateAppOptions extends CreateConfigOptions {
   config?: Partial<CreateConfigOptions>;
@@ -66,11 +70,25 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   };
 
   const config = createConfig(mergedOptions);
-  const ownerStore = new JsonStore(config.dataDir);
+  let ownerStore: IWorkspaceStore;
+  let authStore: IAuthStore;
+  let storeManager: IStoreManager;
+
+  if (config.databaseUrl) {
+    const pg = await createPostgresStorage(config.databaseUrl);
+    ownerStore = pg.ownerStore;
+    authStore = pg.authStore;
+    storeManager = pg.storeManager;
+    console.log('[jobsleft-backend] storage=postgresql');
+  } else {
+    const sqliteOwner = new JsonStore(config.dataDir);
+    ownerStore = sqliteOwner;
+    authStore = new AuthStore(config.dataDir);
+    storeManager = new UserStoreManager(config.dataDir, sqliteOwner);
+  }
+
   const initialData = await ownerStore.init();
-  const authStore = new AuthStore(config.dataDir);
-  const storeManager = new UserStoreManager(config.dataDir, ownerStore);
-  const store = storeManager.createScopedStoreProxy();
+  const store = storeManager.createScopedStoreProxy() as unknown as JsonStore;
 
   // Apply non-empty AUTOFILL_* fields from .env into the owner profile on startup
   if (Object.keys(config.autofillProfile).length > 0) {
@@ -144,44 +162,42 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
 
   // Per-user session & store scoping middleware
   app.use('/api', (req, res, next) => {
-    const hasUsers = authStore.hasUsers();
-    res.locals.hasUsers = hasUsers;
+    void (async () => {
+      const hasUsers = await authStore.hasUsers();
+      res.locals.hasUsers = hasUsers;
 
-    const publicPath =
-      req.path === '/health' ||
-      req.path.startsWith('/auth/') ||
-      req.path === '/extension/heartbeat' ||
-      req.path === '/extension/download';
+      const publicPath =
+        req.path === '/health' ||
+        req.path.startsWith('/auth/') ||
+        req.path === '/extension/heartbeat' ||
+        req.path === '/extension/download';
 
-    const token = extractSessionTokenFromRequest({
-      cookie: req.headers.cookie,
-      authorization: req.headers.authorization,
-    });
-    const user = authStore.getUserBySession(token);
-    res.locals.authUser = user;
-
-    if (user) {
-      void storeManager
-        .getStoreForUser(user)
-        .then((userStore) => {
-          storeManager.runWithStore(userStore, () => next());
-        })
-        .catch(next);
-      return;
-    }
-
-    // If at least one user account exists, require authentication for all non-public API routes
-    if (hasUsers && !publicPath) {
-      res.status(401).json({
-        ok: false,
-        error: 'Authentication required. Please sign in.',
-        code: 'AUTH_REQUIRED',
+      const token = extractSessionTokenFromRequest({
+        cookie: req.headers.cookie,
+        authorization: req.headers.authorization,
       });
-      return;
-    }
+      const user = await authStore.getUserBySession(token);
+      res.locals.authUser = user;
 
-    // Single-user / pre-registration mode uses ownerStore
-    storeManager.runWithStore(ownerStore, () => next());
+      if (user) {
+        const userStore = await storeManager.getStoreForUser(user);
+        storeManager.runWithStore(userStore, () => next());
+        return;
+      }
+
+      // If at least one user account exists, require authentication for all non-public API routes
+      if (hasUsers && !publicPath) {
+        res.status(401).json({
+          ok: false,
+          error: 'Authentication required. Please sign in.',
+          code: 'AUTH_REQUIRED',
+        });
+        return;
+      }
+
+      // Single-user / pre-registration mode uses ownerStore
+      storeManager.runWithStore(ownerStore, () => next());
+    })().catch(next);
   });
 
   // Extension auth middleware MUST precede both extensionRouter and resumesRouter

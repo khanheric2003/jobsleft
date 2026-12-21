@@ -1,12 +1,33 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: jobsleft-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobsleft
+      POSTGRES_USER: jobsleft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-jobsleft_local_pass}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - ${JOBSLEFT_PGDATA_DIR:-./pgdata}:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobsleft -d jobsleft"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   jobsleft:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: jobsleft
     restart: unless-stopped
-    # Host networking on Raspberry Pi lets JobsLeft reach Ollama at 127.0.0.1:11434
-    # and lets Cloudflare Tunnel reach JobsLeft at 127.0.0.1:4311 out of the box.
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Host networking on Raspberry Pi lets JobsLeft reach Ollama at 127.0.0.1:11434,
+    # Postgres at 127.0.0.1:5432, and lets Cloudflare Tunnel reach JobsLeft at 127.0.0.1:4311.
     network_mode: host
     env_file:
       - .env
@@ -15,5 +36,6 @@ services:
       HOST: 127.0.0.1
       PORT: 4311
       DATA_DIR: /app/data
+      DATABASE_URL: postgres://jobsleft:${POSTGRES_PASSWORD:-jobsleft_local_pass}@127.0.0.1:5432/jobsleft
     volumes:
       - ${JOBSLEFT_DATA_DIR:-./data}:/app/data
