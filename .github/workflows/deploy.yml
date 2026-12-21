@@ -1,17 +1,50 @@
-name: Auto Deploy to Pi 5
+name: CI & Auto Deploy to Pi 5
 
 on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
 
 jobs:
-  deploy:
-    runs-on: self-hosted
+  ci:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Copy .env and rebuild
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build backend, frontend, and extension
+        run: npm run build
+
+      - name: Run unit tests
+        run: npm run test:unit
+
+      - name: Run integration tests
+        run: npm run test:integration
+
+  deploy:
+    needs: ci
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: self-hosted
+    concurrency:
+      group: deploy-pi5
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy .env, build image, and swap container
         run: |
           mkdir -p "$HOME/jobsleft-data/data" "$HOME/jobsleft-data/pgdata"
           cp "$HOME/jobsleft-data/.env" .env
@@ -19,3 +52,16 @@ jobs:
           docker rm -f jobsleft || true
           JOBSLEFT_DATA_DIR="$HOME/jobsleft-data/data" JOBSLEFT_PGDATA_DIR="$HOME/jobsleft-data/pgdata" docker compose up -d --no-build
           docker image prune -f
+
+      - name: Verify /api/health
+        run: |
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:4311/api/health > /dev/null; then
+              echo "JobsLeft is healthy!"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "JobsLeft failed health check! Recent logs:"
+          docker logs --tail 50 jobsleft
+          exit 1
