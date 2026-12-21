@@ -267,7 +267,7 @@ export class UserStoreManager {
     const userDir = path.join(this.dataDir, 'users', user.id);
     const store = new JsonStore(userDir);
     await store.init();
-    // Seed new member's blank profile with their registration name & email
+    // Seed new member's blank profile & empty resume (strip Alex Jordan demo placeholders)
     await store.update((draft) => {
       const isDefaultSeed =
         !draft.profile.email ||
@@ -275,12 +275,45 @@ export class UserStoreManager {
         draft.profile.fullName === 'Alex Jordan' ||
         draft.profile.fullName === 'Alex Rivera';
       if (isDefaultSeed) {
+        const now = new Date().toISOString();
         const parts = user.displayName.trim().split(/\s+/);
-        draft.profile.firstName = parts[0] || user.displayName;
-        draft.profile.lastName = parts.slice(1).join(' ');
-        draft.profile.fullName = user.displayName;
-        draft.profile.email = user.email;
-        draft.profile.updatedAt = new Date().toISOString();
+        draft.profile = {
+          ...draft.profile,
+          firstName: parts[0] || user.displayName,
+          middleName: '',
+          lastName: parts.slice(1).join(' '),
+          fullName: user.displayName,
+          email: user.email,
+          phone: '',
+          addressLine1: '',
+          addressLine2: '',
+          location: { city: '', state: '', country: '', postalCode: '' },
+          linkedinUrl: '',
+          githubUrl: '',
+          portfolioUrl: '',
+          currentTitle: '',
+          currentCompany: '',
+          yearsOfExperience: 0,
+          skills: [],
+          workExperience: [],
+          education: [],
+          additionalInfo: '',
+          customAnswers: {},
+          updatedAt: now,
+        };
+        draft.masterResume = {
+          id: draft.masterResume.id || 'master_resume',
+          title: `${user.displayName} — Resume`,
+          summary: '',
+          skills: [],
+          experience: [],
+          projects: [],
+          education: [],
+          certifications: [],
+          rawText: '',
+          updatedAt: now,
+        };
+        draft.baseResumes = [];
       }
     });
     this.userStores.set(user.id, store);

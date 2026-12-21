@@ -93,16 +93,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
     });
   }
 
-  // Apply persisted runtime settings unless explicitly overridden in options
-  if (!mergedOptions.ollamaBaseUrl && initialData.settings.ollamaBaseUrl) {
-    config.ollamaBaseUrl = initialData.settings.ollamaBaseUrl;
-  }
-  if (!mergedOptions.ollamaModel && initialData.settings.ollamaModel) {
-    config.ollamaModel = initialData.settings.ollamaModel;
-  }
-  if (!mergedOptions.ollamaTimeoutMs && initialData.settings.ollamaTimeoutMs) {
-    config.ollamaTimeoutMs = initialData.settings.ollamaTimeoutMs;
-  }
+  // Keep config.ollama* strictly sourced from .env / options so updating .env always
+  // updates the host default for all users (per-user overrides live in each user's store.settings).
   if (!mergedOptions.defaultSubmissionMode && initialData.settings.defaultSubmissionMode) {
     config.defaultSubmissionMode = initialData.settings.defaultSubmissionMode;
   }
