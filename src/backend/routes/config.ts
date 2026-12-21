@@ -1,3 +1,5 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { Router } from 'express';
 import { HttpError } from '../../shared/constants.js';
 import type { SubmissionMode, TruthfulnessStrictness } from '../../shared/types.js';
@@ -96,10 +98,34 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
     };
   }
 
-  function validateOllamaBaseUrl(
+  function isPrivateOrReservedIp(ip: string): boolean {
+    if (net.isIPv4(ip)) {
+      const parts = ip.split('.').map(Number);
+      const [a, b] = parts;
+      if (a === 10 || a === 127 || a === 0) return true;
+      if (a === 169 && b === 254) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 192 && b === 168) return true;
+      return false;
+    }
+    const lower = ip.toLowerCase();
+    return (
+      lower === '::1' ||
+      lower === '::' ||
+      lower.startsWith('fc') ||
+      lower.startsWith('fd') ||
+      lower.startsWith('fe80:') ||
+      lower.startsWith('::ffff:127.') ||
+      lower.startsWith('::ffff:10.') ||
+      lower.startsWith('::ffff:192.168.') ||
+      lower.startsWith('::ffff:169.254.')
+    );
+  }
+
+  async function validateOllamaBaseUrl(
     raw: string,
     locals: { hasUsers?: boolean; authUser?: { role?: string } },
-  ): string {
+  ): Promise<string> {
     const trimmed = raw.trim().replace(/\/+$/, '');
     let parsedUrl: URL;
     try {
@@ -110,7 +136,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
       throw new HttpError(400, 'ollamaBaseUrl must use http:// or https://', 'INVALID_CONFIG');
     }
-    const host = parsedUrl.hostname.toLowerCase();
+    const host = parsedUrl.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (
       host === '169.254.169.254' ||
       host === '169.254.170.2' ||
@@ -119,19 +145,34 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       throw new HttpError(400, 'ollamaBaseUrl points to a blocked metadata address', 'INVALID_CONFIG');
     }
     const isLoopback =
-      host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]' || host === '0.0.0.0';
+      host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '0.0.0.0';
     const hostDefaultClean = config.ollamaBaseUrl.trim().replace(/\/+$/, '');
-    if (
-      isLoopback &&
-      trimmed !== hostDefaultClean &&
-      locals.hasUsers &&
-      locals.authUser?.role !== 'owner'
-    ) {
-      throw new HttpError(
-        403,
-        'Non-owner users cannot point ollamaBaseUrl to arbitrary host loopback ports',
-        'FORBIDDEN',
-      );
+    const isNonOwner = Boolean(locals.hasUsers && locals.authUser?.role !== 'owner');
+
+    if (isNonOwner && trimmed !== hostDefaultClean) {
+      if (isLoopback || host.endsWith('.local') || isPrivateOrReservedIp(host)) {
+        throw new HttpError(
+          403,
+          'Non-owner users cannot point ollamaBaseUrl to host loopback or private LAN addresses',
+          'FORBIDDEN',
+        );
+      }
+      // Also guard against DNS names resolving to private/loopback IPs (skip DNS lookup for offline test domains)
+      if (!net.isIP(host) && process.env.NODE_ENV !== 'test' && !process.env.VITEST) {
+        try {
+          const resolved = await dns.lookup(host, { all: true });
+          if (resolved.some((r) => isPrivateOrReservedIp(r.address))) {
+            throw new HttpError(
+              403,
+              'ollamaBaseUrl resolves to a private or loopback IP address',
+              'FORBIDDEN',
+            );
+          }
+        } catch (err) {
+          if (err instanceof HttpError) throw err;
+          // DNS resolution error will surface naturally during checkOllamaStatus
+        }
+      }
     }
     return trimmed;
   }
@@ -142,9 +183,9 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       const data = await store.read();
       const queryUrl = typeof req.query.baseUrl === 'string' ? req.query.baseUrl.trim() : '';
       const targetUrl = queryUrl
-        ? validateOllamaBaseUrl(queryUrl, res.locals)
+        ? await validateOllamaBaseUrl(queryUrl, res.locals)
         : (data.settings.ollamaBaseUrl || config.ollamaBaseUrl).replace(/\/+$/, '');
-      const status = await checkOllamaStatus(targetUrl, 3500);
+      const status = await checkOllamaStatus(targetUrl, 8000);
       const visibleModels = filterModelsForUser(status.models ?? [], targetUrl, res.locals);
       res.json({
         ok: true,
@@ -173,7 +214,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
         if (typeof body.ollamaBaseUrl !== 'string' || !body.ollamaBaseUrl.trim()) {
           throw new HttpError(400, 'ollamaBaseUrl must be a non-empty string', 'INVALID_CONFIG');
         }
-        validateOllamaBaseUrl(body.ollamaBaseUrl, res.locals);
+        await validateOllamaBaseUrl(body.ollamaBaseUrl, res.locals);
       }
 
       if (body.ollamaModel !== undefined) {

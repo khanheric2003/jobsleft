@@ -120,7 +120,11 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     setError(null);
     try {
       const res = await apiClient.listOllamaModels(ollamaBaseUrl);
-      setAvailableModels(res.models ?? []);
+      const nextModels = res.models ?? [];
+      setAvailableModels(nextModels);
+      if (nextModels.length > 0) {
+        setCustomModelMode(false);
+      }
       if (res.reachable) {
         setScanStatusText(
           res.models.length > 0
@@ -286,8 +290,8 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                   <span className="muted-sm" style={{ marginTop: 4, display: 'block', color: '#065f46' }}>
                     Note: <code>127.0.0.1:11434</code> points to the server&apos;s shared Ollama. To scan
                     models on your own PC/Mac, run{' '}
-                    <code>cloudflared tunnel --url http://127.0.0.1:11434</code> (or use your Tailscale
-                    URL) and paste that URL above.
+                    <code>cloudflared tunnel --url http://127.0.0.1:11434 --http-host-header=localhost:11434</code>{' '}
+                    and paste that URL above.
                   </span>
                 )}
             </label>

@@ -316,16 +316,20 @@ export async function checkOllamaStatus(
   timeoutMs = 2000,
 ): Promise<OllamaStatus> {
   const cleanUrl = baseUrl.replace(/\/+$/, '');
-  const probeTimeout = Math.min(Math.max(timeoutMs, 500), 4000);
+  const probeTimeout = Math.min(Math.max(timeoutMs, 500), 8000);
   try {
     const response = await fetch(`${cleanUrl}/api/tags`, {
       method: 'GET',
       signal: AbortSignal.timeout(probeTimeout),
     });
     if (!response.ok) {
+      const hint =
+        response.status === 403
+          ? ' (if using cloudflared, run with --http-host-header=localhost:11434)'
+          : '';
       return {
         reachable: false,
-        error: `Ollama returned HTTP ${response.status}`,
+        error: `Ollama returned HTTP ${response.status}${hint}`,
         models: [],
       };
     }

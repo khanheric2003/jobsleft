@@ -142,7 +142,7 @@ describe('multi-user auth & per-user profile isolation', () => {
         Authorization: `Bearer ${loginB.token}`,
       },
       body: JSON.stringify({
-        ollamaBaseUrl: 'http://192.168.1.99:11434',
+        ollamaBaseUrl: 'https://ollama.bob-example.com',
         ollamaModel: 'qwen2.5:14b-instruct',
       }),
     });
@@ -152,7 +152,7 @@ describe('multi-user auth & per-user profile isolation', () => {
       ollamaModel: string;
       usingHostDefaultModel: boolean;
     };
-    expect(bobCfg.ollamaBaseUrl).toBe('http://192.168.1.99:11434');
+    expect(bobCfg.ollamaBaseUrl).toBe('https://ollama.bob-example.com');
     expect(bobCfg.ollamaModel).toBe('qwen2.5:14b-instruct');
     expect(bobCfg.usingHostDefaultModel).toBe(false);
 
@@ -163,7 +163,7 @@ describe('multi-user auth & per-user profile isolation', () => {
       ollamaBaseUrl: string;
       usingHostDefaultModel: boolean;
     };
-    expect(aliceCfg.ollamaBaseUrl).not.toBe('http://192.168.1.99:11434');
+    expect(aliceCfg.ollamaBaseUrl).not.toBe('https://ollama.bob-example.com');
     expect(aliceCfg.usingHostDefaultModel).toBe(true);
 
     // 8. Security regressions: extension endpoints require auth & credentials are owner-only
@@ -219,6 +219,13 @@ describe('multi-user auth & per-user profile isolation', () => {
       body: JSON.stringify({ ollamaBaseUrl: 'http://127.0.0.1:6379' }),
     });
     expect(ssrfLoopback.status).toBe(403);
+
+    const ssrfLan = await fetch(`${server.baseUrl}/api/config`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${loginB.token}` },
+      body: JSON.stringify({ ollamaBaseUrl: 'http://192.168.1.1:80' }),
+    });
+    expect(ssrfLan.status).toBe(403);
 
     // 11. Change password works and allows login with new password
     const changePw = await fetch(`${server.baseUrl}/api/auth/change-password`, {
