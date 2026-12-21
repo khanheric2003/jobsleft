@@ -1,0 +1,18 @@
+{
+  "name": "JobsLeft PR Preview",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
+  "forwardPorts": [4311],
+  "portsAttributes": {
+    "4311": {
+      "label": "JobsLeft App Preview",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "containerEnv": {
+    "HOST": "0.0.0.0",
+    "PORT": "4311",
+    "NODE_ENV": "development"
+  },
+  "postCreateCommand": "cp -n .env.example .env || true && npm ci && npm run build && npm run zip:extension",
+  "postAttachCommand": "echo 'JobsLeft preview is built and ready! Run: npm start'"
+}

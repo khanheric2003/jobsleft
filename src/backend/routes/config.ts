@@ -47,26 +47,18 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
   function filterModelsForUser(
     models: Array<{ name: string; sizeBytes?: number; parameterSize?: string }>,
     targetUrl: string,
-    locals: { hasUsers?: boolean; authUser?: { role?: string } },
   ) {
     const hostDefaultClean = config.ollamaBaseUrl.trim().replace(/\/+$/, '');
     const isHostDefault = targetUrl.trim().replace(/\/+$/, '') === hostDefaultClean;
-    const isNonOwner = Boolean(locals.hasUsers && locals.authUser?.role !== 'owner');
 
     if (isHostDefault) {
-      // Never list vision/embedding/cloud models (e.g. moondream, gemma4) on the shared host
+      // Allow all usable Qwen models on the shared host (e.g. qwen2.5:1.5b & qwen2.5:3b),
+      // while excluding vision/embedding/cloud models (moondream, gemma4, etc.).
       const usableHostModels = models.filter(
         (m) =>
           !UNUSABLE_HOST_MODEL_RE.test(m.name) &&
           (m.name === config.ollamaModel || /^qwen/i.test(m.name)),
       );
-
-      if (isNonOwner) {
-        const exact = usableHostModels.filter((m) => m.name === config.ollamaModel);
-        if (exact.length > 0) return exact;
-        return usableHostModels.length > 0 ? [usableHostModels[0]] : [{ name: config.ollamaModel }];
-      }
-
       return usableHostModels.length > 0 ? usableHostModels : [{ name: config.ollamaModel }];
     }
 
@@ -104,7 +96,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       ollamaModel === hostDefaultModel;
 
     const ollamaStatus = await checkOllamaStatus(ollamaBaseUrl, ollamaTimeoutMs);
-    const visibleModels = filterModelsForUser(ollamaStatus.models ?? [], ollamaBaseUrl, locals);
+    const visibleModels = filterModelsForUser(ollamaStatus.models ?? [], ollamaBaseUrl);
 
     return {
       ok: true,
@@ -223,7 +215,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
         ? await validateOllamaBaseUrl(queryUrl, res.locals)
         : (data.settings.ollamaBaseUrl || config.ollamaBaseUrl).replace(/\/+$/, '');
       const status = await checkOllamaStatus(targetUrl, 8000);
-      const visibleModels = filterModelsForUser(status.models ?? [], targetUrl, res.locals);
+      const visibleModels = filterModelsForUser(status.models ?? [], targetUrl);
       res.json({
         ok: true,
         baseUrl: targetUrl,
@@ -333,15 +325,19 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
         ).replace(/\/+$/, '');
         const hostDefaultClean = config.ollamaBaseUrl.trim().replace(/\/+$/, '');
         const isNonOwner = Boolean(res.locals.hasUsers && res.locals.authUser?.role !== 'owner');
+        const requestedModel = body.ollamaModel.trim();
+        const isAllowedHostModel =
+          requestedModel === config.ollamaModel ||
+          (/^qwen/i.test(requestedModel) && !UNUSABLE_HOST_MODEL_RE.test(requestedModel));
         if (
           isNonOwner &&
           body.resetOllamaToHostDefault !== true &&
           effectiveBaseUrl === hostDefaultClean &&
-          body.ollamaModel.trim() !== config.ollamaModel
+          !isAllowedHostModel
         ) {
           throw new HttpError(
             403,
-            `On the shared host Ollama, only the default model (${config.ollamaModel}) is available. Enter your own Ollama Base URL to use other models.`,
+            `On the shared host Ollama, only Qwen host models (such as ${config.ollamaModel}) are available. Enter your own Ollama Base URL or Commercial LLM API to use other models.`,
             'FORBIDDEN',
           );
         }
