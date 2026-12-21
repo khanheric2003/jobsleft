@@ -279,6 +279,17 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                   {scanStatusText}
                 </span>
               )}
+              {typeof window !== 'undefined' &&
+                window.location.hostname !== '127.0.0.1' &&
+                window.location.hostname !== 'localhost' &&
+                /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/i.test(ollamaBaseUrl.trim()) && (
+                  <span className="muted-sm" style={{ marginTop: 4, display: 'block', color: '#065f46' }}>
+                    Note: <code>127.0.0.1:11434</code> points to the server&apos;s shared Ollama. To scan
+                    models on your own PC/Mac, run{' '}
+                    <code>cloudflared tunnel --url http://127.0.0.1:11434</code> (or use your Tailscale
+                    URL) and paste that URL above.
+                  </span>
+                )}
             </label>
 
             <div className="form-grid">

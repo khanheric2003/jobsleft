@@ -22,6 +22,8 @@ interface UpdateConfigBody {
 export function createConfigRouter(store: JsonStore, config: AppConfig): Router {
   const router = Router();
 
+  const UNUSABLE_HOST_MODEL_RE = /(?:moondream|gemma4|llava|bakllava|embed|minicpm-v|:cloud$)/i;
+
   function filterModelsForUser(
     models: Array<{ name: string; sizeBytes?: number; parameterSize?: string }>,
     targetUrl: string,
@@ -31,14 +33,24 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
     const isHostDefault = targetUrl.trim().replace(/\/+$/, '') === hostDefaultClean;
     const isNonOwner = Boolean(locals.hasUsers && locals.authUser?.role !== 'owner');
 
-    if (isHostDefault && isNonOwner) {
-      const exact = models.filter((m) => m.name === config.ollamaModel);
-      if (exact.length > 0) return exact;
-      const qwenOnly = models.filter((m) => /^qwen/i.test(m.name));
-      return qwenOnly.length > 0 ? [qwenOnly[0]] : [{ name: config.ollamaModel }];
+    if (isHostDefault) {
+      // Never list vision/embedding/cloud models (e.g. moondream, gemma4) on the shared host
+      const usableHostModels = models.filter(
+        (m) =>
+          !UNUSABLE_HOST_MODEL_RE.test(m.name) &&
+          (m.name === config.ollamaModel || /^qwen/i.test(m.name)),
+      );
+
+      if (isNonOwner) {
+        const exact = usableHostModels.filter((m) => m.name === config.ollamaModel);
+        if (exact.length > 0) return exact;
+        return usableHostModels.length > 0 ? [usableHostModels[0]] : [{ name: config.ollamaModel }];
+      }
+
+      return usableHostModels.length > 0 ? usableHostModels : [{ name: config.ollamaModel }];
     }
 
-    return models;
+    return models.filter((m) => !/(?:embed|moondream)/i.test(m.name));
   }
 
   async function buildConfigPayload(locals: { hasUsers?: boolean; authUser?: { role?: string } }) {
