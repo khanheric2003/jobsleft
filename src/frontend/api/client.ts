@@ -7,6 +7,7 @@ import type {
   AtsType,
   AuthUser,
   BaseResumeRecord,
+  CommercialLlmPreset,
   CompetencyMatchItem,
   ConfiguredSitesStatus,
   CoverLetterRecord,
@@ -14,6 +15,7 @@ import type {
   ExtractedJdRequirements,
   JobPosting,
   JobSource,
+  LlmProviderType,
   MasterResume,
   MatchBreakdown,
   ResumeAuditIssue,
@@ -36,6 +38,8 @@ export interface HealthResponse {
   port: number;
   dataDir: string;
   ollama: {
+    provider?: LlmProviderType;
+    providerLabel?: string;
     reachable: boolean;
     baseUrl: string;
     model: string;
@@ -50,11 +54,27 @@ export interface OllamaModelInfo {
   parameterSize?: string;
 }
 
+export interface CommercialPresetInfo {
+  id: CommercialLlmPreset;
+  label: string;
+  baseUrl: string;
+  defaultModel: string;
+  suggestedModels: string[];
+  keyPlaceholder: string;
+}
+
 export interface ConfigResponse {
   ok: true;
+  llmProvider?: LlmProviderType;
   ollamaBaseUrl: string;
   ollamaModel: string;
   ollamaTimeoutMs: number;
+  commercialPreset?: CommercialLlmPreset;
+  commercialBaseUrl?: string;
+  commercialModel?: string;
+  hasCommercialApiKey?: boolean;
+  commercialApiKeyHint?: string;
+  commercialPresets?: CommercialPresetInfo[];
   defaultSubmissionMode: SubmissionMode;
   tailoringStrictness?: TruthfulnessStrictness;
   neverClaimTerms?: string[];
@@ -72,9 +92,15 @@ export interface ConfigResponse {
 }
 
 export interface UpdateConfigInput {
+  llmProvider?: LlmProviderType;
   ollamaBaseUrl?: string;
   ollamaModel?: string;
   ollamaTimeoutMs?: number;
+  commercialPreset?: CommercialLlmPreset;
+  commercialBaseUrl?: string;
+  commercialModel?: string;
+  commercialApiKey?: string;
+  clearCommercialApiKey?: boolean;
   defaultSubmissionMode?: SubmissionMode;
   tailoringStrictness?: TruthfulnessStrictness;
   neverClaimTerms?: string[];
@@ -223,6 +249,18 @@ export const apiClient = {
   }> {
     const qs = baseUrl?.trim() ? `?baseUrl=${encodeURIComponent(baseUrl.trim())}` : '';
     return requestJson(`/api/config/ollama-models${qs}`);
+  },
+
+  testCommercialLlm(input: {
+    commercialPreset?: CommercialLlmPreset;
+    commercialBaseUrl?: string;
+    commercialModel?: string;
+    commercialApiKey?: string;
+  }): Promise<{ ok: true; reachable: boolean; error?: string }> {
+    return requestJson('/api/config/test-commercial-llm', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   },
 
   getProfile(): Promise<{ ok: true; profile: UserProfile }> {

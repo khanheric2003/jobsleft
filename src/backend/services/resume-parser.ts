@@ -1,12 +1,14 @@
 import AdmZip from 'adm-zip';
 import { PDFParse } from 'pdf-parse';
 import type {
+  CommercialLlmPreset,
   EducationItem,
   ExperienceItem,
+  LlmProviderType,
   ProjectItem,
   ResumeSections,
 } from '../../shared/types.js';
-import { withHostLlmSlot } from './llm-queue.js';
+import { chatWithLlm } from './llm-client.js';
 import { extractSkillsFromText } from './matcher.js';
 
 export interface ParsedResumeContact {
@@ -25,9 +27,12 @@ export interface ParsedResumeResult {
 }
 
 export interface ResumeParserOllamaConfig {
+  provider?: LlmProviderType;
   baseUrl: string;
   model: string;
   timeoutMs: number;
+  apiKey?: string;
+  commercialPreset?: CommercialLlmPreset;
   enabled?: boolean;
 }
 
@@ -373,34 +378,23 @@ async function callOllamaJson(
   prompt: string,
   ollamaConfig: ResumeParserOllamaConfig,
 ): Promise<Record<string, unknown> | null> {
-  const cleanBase = ollamaConfig.baseUrl.replace(/\/+$/, '');
-  const isLocalHost = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(cleanBase);
-
-  const response = await withHostLlmSlot(isLocalHost, () =>
-    fetch(`${cleanBase}/api/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: ollamaConfig.model,
-        stream: false,
-        format: 'json',
-        options: {
-          temperature: 0.05,
-          num_predict: 4096,
-          num_ctx: 8192,
-        },
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      signal: AbortSignal.timeout(Math.max(ollamaConfig.timeoutMs, 65000)),
-    }),
+  const content = await chatWithLlm(
+    {
+      provider: ollamaConfig.provider ?? 'ollama',
+      baseUrl: ollamaConfig.baseUrl,
+      model: ollamaConfig.model,
+      timeoutMs: Math.max(ollamaConfig.timeoutMs, 65000),
+      apiKey: ollamaConfig.apiKey,
+      commercialPreset: ollamaConfig.commercialPreset,
+      enabled: ollamaConfig.enabled,
+    },
+    {
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.05,
+      maxTokens: 4096,
+      jsonMode: true,
+    },
   );
-
-  if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`);
-  const payload = (await response.json()) as {
-    message?: { content?: string };
-    response?: string;
-  };
-  const content = payload.message?.content ?? payload.response ?? '';
   return extractJsonObject(content);
 }
 

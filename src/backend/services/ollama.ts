@@ -1,15 +1,17 @@
 import { RESUME_SECTION_KEYS, normalizeSkillToken } from '../../shared/constants.js';
 import type {
+  CommercialLlmPreset,
   EducationItem,
   ExperienceItem,
   JobPosting,
+  LlmProviderType,
   ProjectItem,
   ResumeSectionKey,
   ResumeSections,
   SuggestedSectionEdit,
   TruthfulnessStrictness,
 } from '../../shared/types.js';
-import { withHostLlmSlot } from './llm-queue.js';
+import { chatWithLlm } from './llm-client.js';
 import {
   buildGroundingPromptBlock,
   extractTruthfulnessInventory,
@@ -17,9 +19,12 @@ import {
 } from './truthfulness-guard.js';
 
 export interface OllamaRequestOptions {
+  provider?: LlmProviderType;
   baseUrl: string;
   model: string;
   timeoutMs: number;
+  apiKey?: string;
+  commercialPreset?: CommercialLlmPreset;
   targetSection: ResumeSectionKey;
   instruction: string;
   sections: ResumeSections;
@@ -438,7 +443,9 @@ function parseJsonFromContent(rawContent: string): unknown {
   }
 }
 
-function buildOllamaMessages(options: OllamaRequestOptions): Array<{ role: string; content: string }> {
+function buildOllamaMessages(
+  options: OllamaRequestOptions,
+): Array<{ role: 'system' | 'user' | 'assistant'; content: string }> {
   const { targetSection, instruction, sections, job } = options;
   const currentSectionJson = JSON.stringify(sections[targetSection]);
   const missingSkills = job.match?.missingSkills ?? [];
@@ -514,57 +521,36 @@ function buildOllamaMessages(options: OllamaRequestOptions): Array<{ role: strin
   });
 
   return [
-    { role: 'system', content: systemPrompt },
-    { role: 'user', content: userPrompt },
+    { role: 'system' as const, content: systemPrompt },
+    { role: 'user' as const, content: userPrompt },
   ];
 }
 
 export async function requestOllamaSectionEdit(
   options: OllamaRequestOptions,
 ): Promise<OllamaSectionResult> {
-  const { baseUrl, model, timeoutMs, targetSection, instruction, sections, job } = options;
-  const cleanBaseUrl = baseUrl.replace(/\/+$/, '');
-  const endpoint = `${cleanBaseUrl}/api/chat`;
-  const isLocalHostOllama = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(cleanBaseUrl);
+  const { provider, baseUrl, model, timeoutMs, apiKey, commercialPreset, targetSection, instruction, sections, job } = options;
 
   try {
-    const response = await withHostLlmSlot(isLocalHostOllama, () =>
-      fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          model,
-          stream: false,
-          format: 'json',
-          messages: buildOllamaMessages(options),
-        }),
-        signal: AbortSignal.timeout(
+    const rawContent = await chatWithLlm(
+      {
+        provider: provider ?? 'ollama',
+        baseUrl,
+        model,
+        timeoutMs:
           targetSection === 'experience' || targetSection === 'projects'
             ? Math.max(timeoutMs, 45000)
             : targetSection === 'summary'
               ? Math.max(timeoutMs, 30000)
               : Math.max(timeoutMs, 250),
-        ),
-      }),
+        apiKey,
+        commercialPreset,
+      },
+      {
+        messages: buildOllamaMessages(options),
+        jsonMode: true,
+      },
     );
-
-    if (!response.ok) {
-      throw new Error(`Ollama returned HTTP ${response.status}`);
-    }
-
-    const payload = (await response.json()) as {
-      message?: { content?: unknown };
-      response?: unknown;
-    };
-
-    const rawContent =
-      typeof payload?.message?.content === 'string'
-        ? payload.message.content
-        : typeof payload?.response === 'string'
-          ? payload.response
-          : '';
 
     const parsed = parseJsonFromContent(rawContent);
     const candidate = isPlainObject(parsed) && isPlainObject(parsed.suggestion)

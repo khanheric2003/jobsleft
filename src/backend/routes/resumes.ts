@@ -24,6 +24,7 @@ import {
   parseExportFormat,
   parseResumeStyle,
 } from '../services/exporter.js';
+import { resolveLlmRuntime } from '../services/llm-client.js';
 import { computeMatch, extractSkillsFromText } from '../services/matcher.js';
 import { auditResume, generateAuditIssueAiFix } from '../services/resume-auditor.js';
 import {
@@ -226,13 +227,7 @@ export function createResumesRouter({
       let parsed: ParsedResumeResult | null = null;
       if (rawText && !body.sections) {
         const currentData = await store.read();
-        const ollamaBaseUrl = currentData.settings.ollamaBaseUrl || config.ollamaBaseUrl;
-        const ollamaModel = currentData.settings.ollamaModel || config.ollamaModel;
-        parsed = await parseResumeTextToSections(rawText, {
-          baseUrl: ollamaBaseUrl,
-          model: ollamaModel,
-          timeoutMs: currentData.settings.ollamaTimeoutMs || config.ollamaTimeoutMs,
-        });
+        parsed = await parseResumeTextToSections(rawText, resolveLlmRuntime(currentData.settings, config));
       }
 
       const created = await store.update((draft) => {
@@ -670,8 +665,7 @@ export function createResumesRouter({
       }
 
       // Save intermediate skills if needed so chatTailoredResume sees them
-      const ollamaBaseUrl = data.settings.ollamaBaseUrl || config.ollamaBaseUrl;
-      const ollamaModel = data.settings.ollamaModel || config.ollamaModel;
+      const llmRuntime = resolveLlmRuntime(data.settings, config);
       const kwPhrase =
         addedKeywords.length > 0
           ? `Naturally incorporate these approved ATS keywords where truthful: ${addedKeywords.join(', ')}. `
@@ -687,9 +681,12 @@ export function createResumesRouter({
       // 2. Enhance Summary
       if (opts.summary) {
         const sumRes = await requestOllamaSectionEdit({
-          baseUrl: ollamaBaseUrl,
-          model: ollamaModel,
-          timeoutMs: config.ollamaTimeoutMs,
+          provider: llmRuntime.provider,
+          baseUrl: llmRuntime.baseUrl,
+          model: llmRuntime.model,
+          timeoutMs: llmRuntime.timeoutMs,
+          apiKey: llmRuntime.apiKey,
+          commercialPreset: llmRuntime.commercialPreset,
           targetSection: 'summary',
           instruction: `${combinedGuidance}Rewrite the summary for "${job.title}" at ${job.company} using an evidence-anchored, modest tone. Use a grounded role title matching the candidate's real background and the target job title (e.g., "Full-stack software engineer and applied ML researcher" — NEVER "specialist", "expert", or "0-2 years experience"). Pull in ALL real achievements, projects, work experiences, and research results from candidateRealHighlights that relate to the job title and job description, wording them naturally to favor the candidate's fit for this role (do NOT copy unverified JD industry outcomes). Keep it crisp and punchy (strictly 3 lines max, ~55-75 words).`,
           sections: workingSections,
@@ -724,9 +721,12 @@ export function createResumesRouter({
           experience: workingSections.experience.slice(0, targetCount),
         };
         const expRes = await requestOllamaSectionEdit({
-          baseUrl: ollamaBaseUrl,
-          model: ollamaModel,
-          timeoutMs: config.ollamaTimeoutMs,
+          provider: llmRuntime.provider,
+          baseUrl: llmRuntime.baseUrl,
+          model: llmRuntime.model,
+          timeoutMs: llmRuntime.timeoutMs,
+          apiKey: llmRuntime.apiKey,
+          commercialPreset: llmRuntime.commercialPreset,
           targetSection: 'experience',
           instruction: `${combinedGuidance}Enhance the work experience bullet points for ${job.title} at ${job.company}. You MUST return ALL ${targetCount} experience entries in the exact same order. Preserve all companies, roles, dates, URLs, and truthful metrics while strengthening action verbs and role alignment.`,
           sections: subsetSections,
@@ -776,9 +776,12 @@ export function createResumesRouter({
       // 4. Enhance Projects (NEVER drop any original project entry or merge bullet lines!)
       if (opts.projects && workingSections.projects.length > 0) {
         const projRes = await requestOllamaSectionEdit({
-          baseUrl: ollamaBaseUrl,
-          model: ollamaModel,
-          timeoutMs: config.ollamaTimeoutMs,
+          provider: llmRuntime.provider,
+          baseUrl: llmRuntime.baseUrl,
+          model: llmRuntime.model,
+          timeoutMs: llmRuntime.timeoutMs,
+          apiKey: llmRuntime.apiKey,
+          commercialPreset: llmRuntime.commercialPreset,
           targetSection: 'projects',
           instruction: `${combinedGuidance}Enhance each project's bullet points individually to highlight technologies and outcomes most relevant to ${job.title} at ${job.company}. CRITICAL RULES: (1) Return ALL ${workingSections.projects.length} projects in the exact same order. (2) Each project's "description" contains newline-separated individual bullet points ("\\n"). Keep the EXACT same number of separate "\\n"-separated bullet lines for every project — NEVER merge two bullets into a single paragraph. (3) Preserve project names, dates, URLs, organizations, and truthful achievements.`,
           sections: workingSections,
@@ -851,11 +854,7 @@ export function createResumesRouter({
           competencyNotes: body.competencyNotes,
           strictness,
           neverClaimTerms,
-          ollamaConfig: {
-            baseUrl: ollamaBaseUrl,
-            model: ollamaModel,
-            timeoutMs: config.ollamaTimeoutMs,
-          },
+          ollamaConfig: llmRuntime,
         });
         workingSections = closedLoop.updatedSections;
         verifiedCompetencies = closedLoop.verifiedCompetencies;
@@ -1009,13 +1008,17 @@ export function createResumesRouter({
           ? data.jobs.find((j) => j.id === body.jobId) ?? null
           : null;
 
+      const auditRuntime = resolveLlmRuntime(data.settings, config);
       const result = await generateAuditIssueAiFix({
         issue: body.issue,
         sections,
         job,
-        ollamaBaseUrl: data.settings.ollamaBaseUrl || config.ollamaBaseUrl,
-        ollamaModel: data.settings.ollamaModel || config.ollamaModel,
-        timeoutMs: config.ollamaTimeoutMs,
+        provider: auditRuntime.provider,
+        ollamaBaseUrl: auditRuntime.baseUrl,
+        ollamaModel: auditRuntime.model,
+        timeoutMs: auditRuntime.timeoutMs,
+        apiKey: auditRuntime.apiKey,
+        commercialPreset: auditRuntime.commercialPreset,
       });
 
       const audit = auditResume(result.updatedSections, job, body.styleConfig);

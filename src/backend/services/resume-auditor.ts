@@ -1,13 +1,15 @@
 import { cloneResumeSections } from '../../shared/constants.js';
 import type {
+  CommercialLlmPreset,
   JobPosting,
+  LlmProviderType,
   MatchDimensions,
   ResumeAuditIssue,
   ResumeAuditReport,
   ResumeSections,
   ResumeStyleConfig,
 } from '../../shared/types.js';
-import { isHostOllamaUrl, withHostLlmSlot } from './llm-queue.js';
+import { chatWithLlm } from './llm-client.js';
 import { computeMatch } from './matcher.js';
 import {
   buildGroundingPromptBlock,
@@ -408,16 +410,19 @@ export async function generateAuditIssueAiFix(options: {
   issue: ResumeAuditIssue;
   sections: ResumeSections;
   job?: JobPosting | null;
+  provider?: LlmProviderType;
   ollamaBaseUrl: string;
   ollamaModel: string;
   timeoutMs: number;
+  apiKey?: string;
+  commercialPreset?: CommercialLlmPreset;
 }): Promise<{
   updatedSections: ResumeSections;
   rationale: string;
   fallbackUsed: boolean;
   warning?: string;
 }> {
-  const { issue, sections, job, ollamaBaseUrl, ollamaModel, timeoutMs } = options;
+  const { issue, sections, job, provider, ollamaBaseUrl, ollamaModel, timeoutMs, apiKey, commercialPreset } = options;
   const next = cloneResumeSections(sections);
 
   const missingContext = job?.match?.missingSkills?.length
@@ -501,34 +506,22 @@ export async function generateAuditIssueAiFix(options: {
       : '- Start with a strong past-tense action verb (Architected, Engineered, Built, Optimized, Delivered), keep under 220 characters, and use **bold** sparingly for key tech/impact.',
   ].join('\n');
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(timeoutMs, 15000));
-
   try {
-    const endpoint = `${ollamaBaseUrl.replace(/\/+$/, '')}/api/chat`;
-    const response = await withHostLlmSlot(isHostOllamaUrl(ollamaBaseUrl), () =>
-      fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: ollamaModel,
-          stream: false,
-          options: { temperature: 0.2, num_predict: 220 },
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      }),
+    const rewritten = await chatWithLlm(
+      {
+        provider: provider ?? 'ollama',
+        baseUrl: ollamaBaseUrl,
+        model: ollamaModel,
+        timeoutMs: Math.max(timeoutMs, 15000),
+        apiKey,
+        commercialPreset,
+      },
+      {
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.2,
+        maxTokens: 220,
+      },
     );
-
-    if (!response.ok) {
-      throw new Error(`Ollama returned HTTP ${response.status}`);
-    }
-
-    const json = (await response.json()) as { message?: { content?: string }; response?: string };
-    const rewritten = (json.message?.content ?? json.response ?? '').trim();
-    if (!rewritten) {
-      throw new Error('Ollama returned empty rewrite');
-    }
 
     const check = verifyRewriteTruthfulness({
       originalText: issue.currentText || '',
@@ -556,9 +549,7 @@ export async function generateAuditIssueAiFix(options: {
       updatedSections: applyNewText(deterministicRewrite()),
       rationale: `Applied local fallback fix for: ${issue.title}`,
       fallbackUsed: true,
-      warning: `Ollama unavailable (${err instanceof Error ? err.message : 'offline'}); applied local fallback rewrite.`,
+      warning: `LLM unavailable (${err instanceof Error ? err.message : 'offline'}); applied local fallback rewrite.`,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }

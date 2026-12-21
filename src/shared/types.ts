@@ -356,10 +356,26 @@ export interface TruthfulnessGuardSummary {
   notes: string[];
 }
 
+export type LlmProviderType = 'ollama' | 'commercial';
+
+export type CommercialLlmPreset =
+  | 'openai'
+  | 'gemini'
+  | 'anthropic'
+  | 'groq'
+  | 'openrouter'
+  | 'custom';
+
 export interface StoreSettings {
+  llmProvider?: LlmProviderType;
   ollamaBaseUrl?: string;
   ollamaModel?: string;
   ollamaTimeoutMs?: number;
+  commercialPreset?: CommercialLlmPreset;
+  commercialBaseUrl?: string;
+  commercialModel?: string;
+  commercialApiKeyEnc?: string;
+  commercialApiKeyHint?: string;
   defaultSubmissionMode?: SubmissionMode;
   tailoringStrictness?: TruthfulnessStrictness;
   neverClaimTerms?: string[];

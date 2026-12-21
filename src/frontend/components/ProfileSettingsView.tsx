@@ -1,13 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type {
+  CommercialLlmPreset,
   CredentialSite,
   ExtensionSyncState,
+  LlmProviderType,
   MasterResume,
   SubmissionMode,
   TruthfulnessStrictness,
   UserProfile,
 } from '../../shared/types.js';
-import { apiClient, type ConfigResponse, type OllamaModelInfo } from '../api/client.js';
+import {
+  apiClient,
+  type CommercialPresetInfo,
+  type ConfigResponse,
+  type OllamaModelInfo,
+} from '../api/client.js';
 
 interface ProfileSettingsViewProps {
   mode?: 'profile' | 'settings' | 'all';
@@ -39,6 +46,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   const [masterSkillsText, setMasterSkillsText] = useState('');
   const [masterCertsText, setMasterCertsText] = useState('');
 
+  const [llmProvider, setLlmProvider] = useState<LlmProviderType>('ollama');
   const [ollamaBaseUrl, setOllamaBaseUrl] = useState('http://127.0.0.1:11434');
   const [ollamaModel, setOllamaModel] = useState('llama3.2');
   const [ollamaTimeoutMs, setOllamaTimeoutMs] = useState(15000);
@@ -46,6 +54,13 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   const [customModelMode, setCustomModelMode] = useState(false);
   const [scanningModels, setScanningModels] = useState(false);
   const [scanStatusText, setScanStatusText] = useState<string | null>(null);
+  const [commercialPreset, setCommercialPreset] = useState<CommercialLlmPreset>('openai');
+  const [commercialBaseUrl, setCommercialBaseUrl] = useState('https://api.openai.com/v1');
+  const [commercialModel, setCommercialModel] = useState('gpt-4o-mini');
+  const [commercialApiKey, setCommercialApiKey] = useState('');
+  const [customCommercialModelMode, setCustomCommercialModelMode] = useState(false);
+  const [testingCommercialApi, setTestingCommercialApi] = useState(false);
+  const [commercialTestStatus, setCommercialTestStatus] = useState<string | null>(null);
   const [defaultSubmissionMode, setDefaultSubmissionMode] = useState<SubmissionMode>('review');
   const [tailoringStrictness, setTailoringStrictness] = useState<TruthfulnessStrictness>('strict');
   const [neverClaimTermsText, setNeverClaimTermsText] = useState('');
@@ -106,16 +121,97 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
 
   useEffect(() => {
     if (!config || configDirtyRef.current) return;
+    setLlmProvider(config.llmProvider === 'commercial' ? 'commercial' : 'ollama');
     if (Array.isArray(config.availableModels)) {
       setAvailableModels(config.availableModels);
     }
     setOllamaBaseUrl(config.ollamaBaseUrl);
     setOllamaModel(config.ollamaModel);
     setOllamaTimeoutMs(config.ollamaTimeoutMs);
+    if (config.commercialPreset) setCommercialPreset(config.commercialPreset);
+    if (config.commercialBaseUrl !== undefined) setCommercialBaseUrl(config.commercialBaseUrl);
+    if (config.commercialModel !== undefined) setCommercialModel(config.commercialModel);
     setDefaultSubmissionMode(config.defaultSubmissionMode);
     setTailoringStrictness(config.tailoringStrictness === 'balanced' ? 'balanced' : 'strict');
     setNeverClaimTermsText((config.neverClaimTerms ?? []).join(', '));
   }, [config]);
+
+  const commercialPresets: CommercialPresetInfo[] = config?.commercialPresets ?? [
+    {
+      id: 'openai',
+      label: 'OpenAI',
+      baseUrl: 'https://api.openai.com/v1',
+      defaultModel: 'gpt-4o-mini',
+      suggestedModels: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini', 'gpt-4.1'],
+      keyPlaceholder: 'sk-...',
+    },
+    {
+      id: 'gemini',
+      label: 'Google Gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+      defaultModel: 'gemini-2.5-flash',
+      suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+      keyPlaceholder: 'AIza...',
+    },
+    {
+      id: 'anthropic',
+      label: 'Anthropic Claude',
+      baseUrl: 'https://api.anthropic.com',
+      defaultModel: 'claude-3-5-haiku-latest',
+      suggestedModels: ['claude-3-5-haiku-latest', 'claude-3-7-sonnet-latest', 'claude-sonnet-4-20250514'],
+      keyPlaceholder: 'sk-ant-...',
+    },
+    {
+      id: 'groq',
+      label: 'Groq (Fast / Free Tier)',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      defaultModel: 'llama-3.3-70b-versatile',
+      suggestedModels: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b'],
+      keyPlaceholder: 'gsk_...',
+    },
+    {
+      id: 'openrouter',
+      label: 'OpenRouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      defaultModel: 'openai/gpt-4o-mini',
+      suggestedModels: ['openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku', 'google/gemini-2.5-flash'],
+      keyPlaceholder: 'sk-or-v1-...',
+    },
+    {
+      id: 'custom',
+      label: 'Custom OpenAI-Compatible API',
+      baseUrl: '',
+      defaultModel: '',
+      suggestedModels: [],
+      keyPlaceholder: 'Bearer API key',
+    },
+  ];
+
+  const activePresetInfo =
+    commercialPresets.find((p) => p.id === commercialPreset) ?? commercialPresets[0];
+
+  async function handleTestCommercialApi() {
+    setTestingCommercialApi(true);
+    setCommercialTestStatus(null);
+    setError(null);
+    try {
+      const res = await apiClient.testCommercialLlm({
+        commercialPreset,
+        commercialBaseUrl: commercialBaseUrl.trim(),
+        commercialModel: commercialModel.trim(),
+        ...(commercialApiKey.trim() ? { commercialApiKey: commercialApiKey.trim() } : {}),
+      });
+      if (res.reachable) {
+        setCommercialTestStatus('Connection succeeded! API key & model are working.');
+      } else {
+        setCommercialTestStatus(`Connection failed: ${res.error || 'Check API key, URL, and model'}`);
+      }
+    } catch (err) {
+      setCommercialTestStatus(err instanceof Error ? err.message : 'API connection test failed.');
+    } finally {
+      setTestingCommercialApi(false);
+    }
+  }
 
   async function handleScanOllamaModels() {
     setScanningModels(true);
@@ -219,16 +315,22 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         .map((t) => t.trim())
         .filter(Boolean);
       await apiClient.updateConfig({
+        llmProvider,
         ollamaBaseUrl: ollamaBaseUrl.trim(),
         ollamaModel: ollamaModel.trim(),
         ollamaTimeoutMs: Number(ollamaTimeoutMs),
+        commercialPreset,
+        commercialBaseUrl: commercialBaseUrl.trim(),
+        commercialModel: commercialModel.trim(),
+        ...(commercialApiKey.trim() ? { commercialApiKey: commercialApiKey.trim() } : {}),
         defaultSubmissionMode,
         tailoringStrictness,
         neverClaimTerms,
       });
       configDirtyRef.current = false;
+      setCommercialApiKey('');
       await onConfigUpdated();
-      setBanner('Runtime Ollama & submission mode settings saved.');
+      setBanner('Runtime AI provider & settings saved.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save runtime settings');
     } finally {
@@ -260,124 +362,380 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
       {showSettings && (
       <div className="settings-top-grid">
         <section className="card">
-          <h3>Runtime Ollama &amp; Extension Settings</h3>
+          <h3>Runtime AI Provider &amp; Extension Settings</h3>
           <form className="stack-form" onSubmit={handleSaveConfig}>
-            <label className="field">
-              <span>Ollama Base URL</span>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <input
-                  type="url"
-                  data-testid="settings-ollama-url"
-                  style={{ flex: 1 }}
-                  value={ollamaBaseUrl}
-                  onChange={(e) => {
-                    configDirtyRef.current = true;
-                    setOllamaBaseUrl(e.target.value);
-                  }}
-                />
+            {/* Provider Toggle: Ollama (Default Pi 5 / Custom) vs Commercial LLM API */}
+            <div className="field">
+              <span>AI Provider</span>
+              <div
+                role="tablist"
+                aria-label="AI Provider"
+                style={{
+                  position: 'relative',
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  background: '#f1f5f9',
+                  padding: 4,
+                  borderRadius: 12,
+                  gap: 4,
+                }}
+              >
                 <button
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  data-testid="scan-ollama-models-btn"
-                  disabled={scanningModels}
-                  onClick={() => void handleScanOllamaModels()}
-                  style={{ whiteSpace: 'nowrap' }}
+                  role="tab"
+                  aria-selected={llmProvider === 'ollama'}
+                  data-testid="provider-toggle-ollama"
+                  onClick={() => {
+                    configDirtyRef.current = true;
+                    setLlmProvider('ollama');
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: 9,
+                    padding: '9px 12px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: llmProvider === 'ollama' ? '#ffffff' : 'transparent',
+                    color: llmProvider === 'ollama' ? '#052e22' : '#64748b',
+                    boxShadow: llmProvider === 'ollama' ? '0 1px 4px rgba(15, 23, 42, 0.1)' : 'none',
+                    transition: 'all 0.2s ease',
+                  }}
                 >
-                  {scanningModels ? 'Scanning...' : 'Scan Models'}
+                  Ollama (Default)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={llmProvider === 'commercial'}
+                  data-testid="provider-toggle-commercial"
+                  onClick={() => {
+                    configDirtyRef.current = true;
+                    setLlmProvider('commercial');
+                  }}
+                  style={{
+                    border: 'none',
+                    borderRadius: 9,
+                    padding: '9px 12px',
+                    fontSize: 13,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    background: llmProvider === 'commercial' ? '#ffffff' : 'transparent',
+                    color: llmProvider === 'commercial' ? '#052e22' : '#64748b',
+                    boxShadow: llmProvider === 'commercial' ? '0 1px 4px rgba(15, 23, 42, 0.1)' : 'none',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  Commercial LLM API
                 </button>
               </div>
-              {scanStatusText && (
-                <span className="muted-sm" style={{ marginTop: 4, display: 'block' }}>
-                  {scanStatusText}
-                </span>
-              )}
-              {typeof window !== 'undefined' &&
-                window.location.hostname !== '127.0.0.1' &&
-                window.location.hostname !== 'localhost' &&
-                /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/i.test(ollamaBaseUrl.trim()) && (
-                  <span className="muted-sm" style={{ marginTop: 4, display: 'block', color: '#065f46' }}>
-                    Note: <code>127.0.0.1:11434</code> points to the server&apos;s shared Ollama. To scan
-                    models on your own PC/Mac, run{' '}
-                    <code>cloudflared tunnel --url http://127.0.0.1:11434 --http-host-header=localhost:11434</code>{' '}
-                    and paste that URL above.
-                  </span>
-                )}
-            </label>
+            </div>
 
-            <div className="form-grid">
-              <label className="field">
-                <span>
-                  Ollama Model
-                  {availableModels.length > 0 && !customModelMode && (
-                    <span className="muted-sm" style={{ marginLeft: 6, fontWeight: 400 }}>
-                      ({availableModels.length} available)
-                    </span>
-                  )}
-                </span>
-                {availableModels.length > 0 && !customModelMode ? (
-                  <select
-                    data-testid="settings-ollama-model"
-                    value={ollamaModel}
-                    onChange={(e) => {
-                      if (e.target.value === '__custom__') {
-                        setCustomModelMode(true);
-                        return;
-                      }
-                      configDirtyRef.current = true;
-                      setOllamaModel(e.target.value);
-                    }}
-                  >
-                    {!availableModels.some((m) => m.name === ollamaModel) && ollamaModel && (
-                      <option value={ollamaModel}>{ollamaModel} (current)</option>
-                    )}
-                    {availableModels.map((m) => (
-                      <option key={m.name} value={m.name}>
-                        {formatModelLabel(m)}
-                      </option>
-                    ))}
-                    <option value="__custom__">Other (enter custom model tag)...</option>
-                  </select>
-                ) : (
-                  <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            {llmProvider === 'ollama' ? (
+              <>
+                <label className="field">
+                  <span>Ollama Base URL</span>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <input
-                      type="text"
-                      data-testid="settings-ollama-model"
+                      type="url"
+                      data-testid="settings-ollama-url"
                       style={{ flex: 1 }}
-                      placeholder="e.g. qwen2.5:14b-instruct"
-                      value={ollamaModel}
+                      value={ollamaBaseUrl}
                       onChange={(e) => {
                         configDirtyRef.current = true;
-                        setOllamaModel(e.target.value);
+                        setOllamaBaseUrl(e.target.value);
                       }}
                     />
-                    {availableModels.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      data-testid="scan-ollama-models-btn"
+                      disabled={scanningModels}
+                      onClick={() => void handleScanOllamaModels()}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      {scanningModels ? 'Scanning...' : 'Scan Models'}
+                    </button>
+                  </div>
+                  {scanStatusText && (
+                    <span className="muted-sm" style={{ marginTop: 4, display: 'block' }}>
+                      {scanStatusText}
+                    </span>
+                  )}
+                  {typeof window !== 'undefined' &&
+                    window.location.hostname !== '127.0.0.1' &&
+                    window.location.hostname !== 'localhost' &&
+                    /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/i.test(ollamaBaseUrl.trim()) && (
+                      <span className="muted-sm" style={{ marginTop: 4, display: 'block', color: '#065f46' }}>
+                        Note: <code>127.0.0.1:11434</code> points to the server&apos;s shared Ollama. To scan
+                        models on your own PC/Mac, run{' '}
+                        <code>cloudflared tunnel --url http://127.0.0.1:11434 --http-host-header=localhost:11434</code>{' '}
+                        and paste that URL above.
+                      </span>
+                    )}
+                </label>
+
+                <div className="form-grid">
+                  <label className="field">
+                    <span>
+                      Ollama Model
+                      {availableModels.length > 0 && !customModelMode && (
+                        <span className="muted-sm" style={{ marginLeft: 6, fontWeight: 400 }}>
+                          ({availableModels.length} available)
+                        </span>
+                      )}
+                    </span>
+                    {availableModels.length > 0 && !customModelMode ? (
+                      <select
+                        data-testid="settings-ollama-model"
+                        value={ollamaModel}
+                        onChange={(e) => {
+                          if (e.target.value === '__custom__') {
+                            setCustomModelMode(true);
+                            return;
+                          }
+                          configDirtyRef.current = true;
+                          setOllamaModel(e.target.value);
+                        }}
+                      >
+                        {!availableModels.some((m) => m.name === ollamaModel) && ollamaModel && (
+                          <option value={ollamaModel}>{ollamaModel} (current)</option>
+                        )}
+                        {availableModels.map((m) => (
+                          <option key={m.name} value={m.name}>
+                            {formatModelLabel(m)}
+                          </option>
+                        ))}
+                        <option value="__custom__">Other (enter custom model tag)...</option>
+                      </select>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          data-testid="settings-ollama-model"
+                          style={{ flex: 1 }}
+                          placeholder="e.g. qwen2.5:14b-instruct"
+                          value={ollamaModel}
+                          onChange={(e) => {
+                            configDirtyRef.current = true;
+                            setOllamaModel(e.target.value);
+                          }}
+                        />
+                        {availableModels.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => setCustomModelMode(false)}
+                          >
+                            List
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </label>
+
+                  <label className="field">
+                    <span>Timeout (ms)</span>
+                    <input
+                      type="number"
+                      min={500}
+                      step={500}
+                      data-testid="settings-ollama-timeout"
+                      value={ollamaTimeoutMs}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        setOllamaTimeoutMs(Number(e.target.value));
+                      }}
+                    />
+                  </label>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="form-grid">
+                  <label className="field">
+                    <span>Commercial Provider</span>
+                    <select
+                      data-testid="settings-commercial-preset"
+                      value={commercialPreset}
+                      onChange={(e) => {
+                        const nextId = e.target.value as CommercialLlmPreset;
+                        const found = commercialPresets.find((p) => p.id === nextId);
+                        configDirtyRef.current = true;
+                        setCommercialPreset(nextId);
+                        setCommercialTestStatus(null);
+                        setCustomCommercialModelMode(nextId === 'custom');
+                        if (found) {
+                          if (found.baseUrl) setCommercialBaseUrl(found.baseUrl);
+                          if (found.defaultModel) setCommercialModel(found.defaultModel);
+                        }
+                      }}
+                    >
+                      {commercialPresets.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="field">
+                    <span>Timeout (ms)</span>
+                    <input
+                      type="number"
+                      min={5000}
+                      step={1000}
+                      data-testid="settings-ollama-timeout"
+                      value={ollamaTimeoutMs}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        setOllamaTimeoutMs(Number(e.target.value));
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <label className="field">
+                  <span>API Base URL</span>
+                  <input
+                    type="url"
+                    data-testid="settings-commercial-url"
+                    placeholder="https://api.openai.com/v1"
+                    value={commercialBaseUrl}
+                    onChange={(e) => {
+                      configDirtyRef.current = true;
+                      setCommercialBaseUrl(e.target.value);
+                    }}
+                  />
+                </label>
+
+                <label className="field">
+                  <span>Model</span>
+                  {activePresetInfo.suggestedModels.length > 0 && !customCommercialModelMode ? (
+                    <select
+                      data-testid="settings-commercial-model"
+                      value={
+                        activePresetInfo.suggestedModels.includes(commercialModel)
+                          ? commercialModel
+                          : commercialModel || activePresetInfo.defaultModel
+                      }
+                      onChange={(e) => {
+                        if (e.target.value === '__custom__') {
+                          setCustomCommercialModelMode(true);
+                          return;
+                        }
+                        configDirtyRef.current = true;
+                        setCommercialModel(e.target.value);
+                      }}
+                    >
+                      {commercialModel && !activePresetInfo.suggestedModels.includes(commercialModel) && (
+                        <option value={commercialModel}>{commercialModel} (custom)</option>
+                      )}
+                      {activePresetInfo.suggestedModels.map((m) => (
+                        <option key={m} value={m}>
+                          {m}
+                        </option>
+                      ))}
+                      <option value="__custom__">Other (enter custom model name)...</option>
+                    </select>
+                  ) : (
+                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <input
+                        type="text"
+                        data-testid="settings-commercial-model"
+                        style={{ flex: 1 }}
+                        placeholder="e.g. gpt-4o-mini, gemini-2.5-flash, claude-3-5-haiku-latest"
+                        value={commercialModel}
+                        onChange={(e) => {
+                          configDirtyRef.current = true;
+                          setCommercialModel(e.target.value);
+                        }}
+                      />
+                      {activePresetInfo.suggestedModels.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-sm"
+                          onClick={() => setCustomCommercialModelMode(false)}
+                        >
+                          List
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </label>
+
+                <label className="field">
+                  <span>
+                    API Key{' '}
+                    <span className="muted-sm" style={{ fontWeight: 400 }}>
+                      (encrypted in database, never shown again)
+                    </span>
+                  </span>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      data-testid="settings-commercial-apikey"
+                      style={{ flex: 1 }}
+                      placeholder={
+                        config?.hasCommercialApiKey
+                          ? `Saved (${config.commercialApiKeyHint || '••••••••'}) — enter new key to replace`
+                          : activePresetInfo.keyPlaceholder
+                      }
+                      value={commercialApiKey}
+                      onChange={(e) => {
+                        configDirtyRef.current = true;
+                        setCommercialApiKey(e.target.value);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      data-testid="test-commercial-api-btn"
+                      disabled={testingCommercialApi}
+                      onClick={() => void handleTestCommercialApi()}
+                      style={{ whiteSpace: 'nowrap' }}
+                    >
+                      {testingCommercialApi ? 'Testing...' : 'Test API'}
+                    </button>
+                    {config?.hasCommercialApiKey && (
                       <button
                         type="button"
-                        className="btn btn-secondary btn-sm"
-                        onClick={() => setCustomModelMode(false)}
+                        className="btn btn-danger-outline btn-sm"
+                        disabled={savingConfig}
+                        onClick={async () => {
+                          setSavingConfig(true);
+                          setError(null);
+                          try {
+                            await apiClient.updateConfig({ clearCommercialApiKey: true });
+                            setCommercialApiKey('');
+                            await onConfigUpdated();
+                            setBanner('Saved API key removed.');
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Failed to clear API key');
+                          } finally {
+                            setSavingConfig(false);
+                          }
+                        }}
+                        style={{ whiteSpace: 'nowrap' }}
                       >
-                        List
+                        Clear Key
                       </button>
                     )}
                   </div>
-                )}
-              </label>
-
-              <label className="field">
-                <span>Timeout (ms)</span>
-                <input
-                  type="number"
-                  min={500}
-                  step={500}
-                  data-testid="settings-ollama-timeout"
-                  value={ollamaTimeoutMs}
-                  onChange={(e) => {
-                    configDirtyRef.current = true;
-                    setOllamaTimeoutMs(Number(e.target.value));
-                  }}
-                />
-              </label>
-            </div>
+                  {config?.hasCommercialApiKey && (
+                    <span className="muted-sm" style={{ marginTop: 4, display: 'block', color: '#065f46' }}>
+                      Stored securely in your account: <code>{config.commercialApiKeyHint || '••••••••'}</code>
+                    </span>
+                  )}
+                  {commercialTestStatus && (
+                    <span className="muted-sm" style={{ marginTop: 4, display: 'block' }}>
+                      {commercialTestStatus}
+                    </span>
+                  )}
+                </label>
+              </>
+            )}
 
             <label className="field">
               <span>Default Submission Mode</span>

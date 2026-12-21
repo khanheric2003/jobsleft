@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { type AppConfig, asyncHandler, checkOllamaStatus } from '../config.js';
+import { COMMERCIAL_LLM_PRESETS, resolveLlmRuntime } from '../services/llm-client.js';
 import type { JsonStore } from '../storage/json-store.js';
 
 export function createHealthRouter(store: JsonStore, config: AppConfig): Router {
@@ -10,17 +11,33 @@ export function createHealthRouter(store: JsonStore, config: AppConfig): Router 
     asyncHandler(async (_req, res) => {
       const isUnauthMultiUser = Boolean(res.locals.hasUsers && !res.locals.authUser);
       const data = await store.read();
-      const baseUrl = isUnauthMultiUser
-        ? config.ollamaBaseUrl
-        : data.settings.ollamaBaseUrl || config.ollamaBaseUrl;
-      const model = isUnauthMultiUser
-        ? config.ollamaModel
-        : data.settings.ollamaModel || config.ollamaModel;
-      const timeoutMs = isUnauthMultiUser
-        ? config.ollamaTimeoutMs
-        : data.settings.ollamaTimeoutMs || config.ollamaTimeoutMs;
+      const runtime = isUnauthMultiUser
+        ? {
+            provider: 'ollama' as const,
+            baseUrl: config.ollamaBaseUrl,
+            model: config.ollamaModel,
+            timeoutMs: config.ollamaTimeoutMs,
+          }
+        : resolveLlmRuntime(data.settings, config);
 
-      const ollamaStatus = await checkOllamaStatus(baseUrl, timeoutMs);
+      let reachable = false;
+      let error: string | undefined;
+      let providerLabel = 'Ollama';
+
+      if (runtime.provider === 'commercial') {
+        const presetLabel = runtime.commercialPreset
+          ? COMMERCIAL_LLM_PRESETS[runtime.commercialPreset]?.label || 'Commercial API'
+          : 'Commercial API';
+        providerLabel = presetLabel;
+        reachable = Boolean(runtime.apiKey && runtime.baseUrl && runtime.model);
+        if (!reachable) {
+          error = 'API key or model not configured';
+        }
+      } else {
+        const ollamaStatus = await checkOllamaStatus(runtime.baseUrl, runtime.timeoutMs);
+        reachable = ollamaStatus.reachable;
+        error = ollamaStatus.error;
+      }
 
       res.json({
         ok: true,
@@ -28,10 +45,12 @@ export function createHealthRouter(store: JsonStore, config: AppConfig): Router 
         port: config.port,
         ...(isUnauthMultiUser ? {} : { dataDir: config.dataDir }),
         ollama: {
-          reachable: ollamaStatus.reachable,
-          ...(isUnauthMultiUser ? {} : { baseUrl }),
-          model,
-          ...(ollamaStatus.error ? { error: ollamaStatus.error } : {}),
+          provider: runtime.provider,
+          providerLabel,
+          reachable,
+          ...(isUnauthMultiUser ? {} : { baseUrl: runtime.baseUrl }),
+          model: runtime.model,
+          ...(error ? { error } : {}),
         },
         extensionSync: isUnauthMultiUser
           ? { lastSeenAt: null, lastEvent: null, activeJobId: null }

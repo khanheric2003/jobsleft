@@ -10,7 +10,7 @@ import {
   type JdAnalyzerOllamaConfig,
   analyzeCompetencyMatrix,
 } from './jd-analyzer.js';
-import { isHostOllamaUrl, withHostLlmSlot } from './llm-queue.js';
+import { chatWithLlm } from './llm-client.js';
 import {
   type TruthfulnessInventory,
   buildGroundingPromptBlock,
@@ -248,28 +248,25 @@ export async function mapCompetenciesToTargets(
     return { targets: heuristic, fallbackUsed: true };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(ollamaConfig.timeoutMs, 18000));
-
   try {
-    const endpoint = `${ollamaConfig.baseUrl.replace(/\/+$/, '')}/api/chat`;
-    const response = await withHostLlmSlot(isHostOllamaUrl(ollamaConfig.baseUrl), () =>
-      fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: ollamaConfig.model,
-          stream: false,
-          format: 'json',
-          options: { temperature: 0.1, num_predict: 650 },
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      }),
+    const rawContent = await chatWithLlm(
+      {
+        provider: ollamaConfig.provider ?? 'ollama',
+        baseUrl: ollamaConfig.baseUrl,
+        model: ollamaConfig.model,
+        timeoutMs: Math.max(ollamaConfig.timeoutMs, 18000),
+        apiKey: ollamaConfig.apiKey,
+        commercialPreset: ollamaConfig.commercialPreset,
+        enabled: ollamaConfig.enabled,
+      },
+      {
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.1,
+        maxTokens: 650,
+        jsonMode: true,
+      },
     );
-    if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`);
-    const json = (await response.json()) as { message?: { content?: string }; response?: string };
-    const parsed = extractJsonObj(json.message?.content ?? json.response ?? '');
+    const parsed = extractJsonObj(rawContent);
     const rawMappings = Array.isArray(parsed?.mappings) ? parsed.mappings : [];
     if (rawMappings.length === 0) throw new Error('Empty mappings');
 
@@ -321,8 +318,6 @@ export async function mapCompetenciesToTargets(
     return { targets, fallbackUsed: false };
   } catch {
     return { targets: heuristic, fallbackUsed: true };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -375,35 +370,29 @@ async function callOllamaSingleBullet(
   if (ollamaConfig.enabled === false) {
     throw new Error('Ollama disabled');
   }
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(ollamaConfig.timeoutMs, 15000));
-  try {
-    const endpoint = `${ollamaConfig.baseUrl.replace(/\/+$/, '')}/api/chat`;
-    const response = await withHostLlmSlot(isHostOllamaUrl(ollamaConfig.baseUrl), () =>
-      fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: ollamaConfig.model,
-          stream: false,
-          options: { temperature: 0.2, num_predict: 180 },
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      }),
-    );
-    if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`);
-    const json = (await response.json()) as { message?: { content?: string }; response?: string };
-    const rewritten = (json.message?.content ?? json.response ?? '')
-      .replace(/^[-•▪▸*]\s*/, '')
-      .replace(/^["']|["']$/g, '')
-      .replace(/\r?\n+/g, ' ')
-      .trim();
-    if (!rewritten || rewritten.length < 25) throw new Error('Empty rewrite');
-    return rewritten;
-  } finally {
-    clearTimeout(timeout);
-  }
+  const raw = await chatWithLlm(
+    {
+      provider: ollamaConfig.provider ?? 'ollama',
+      baseUrl: ollamaConfig.baseUrl,
+      model: ollamaConfig.model,
+      timeoutMs: Math.max(ollamaConfig.timeoutMs, 15000),
+      apiKey: ollamaConfig.apiKey,
+      commercialPreset: ollamaConfig.commercialPreset,
+      enabled: ollamaConfig.enabled,
+    },
+    {
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.2,
+      maxTokens: 180,
+    },
+  );
+  const rewritten = raw
+    .replace(/^[-•▪▸*]\s*/, '')
+    .replace(/^["']|["']$/g, '')
+    .replace(/\r?\n+/g, ' ')
+    .trim();
+  if (!rewritten || rewritten.length < 25) throw new Error('Empty rewrite');
+  return rewritten;
 }
 
 async function rewriteSingleBulletForCompetency(params: {

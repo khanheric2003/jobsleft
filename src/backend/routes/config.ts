@@ -2,19 +2,37 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { Router } from 'express';
 import { HttpError } from '../../shared/constants.js';
-import type { SubmissionMode, TruthfulnessStrictness } from '../../shared/types.js';
+import type {
+  CommercialLlmPreset,
+  LlmProviderType,
+  SubmissionMode,
+  TruthfulnessStrictness,
+} from '../../shared/types.js';
 import {
   type AppConfig,
   asyncHandler,
   checkOllamaStatus,
   getConfiguredSites,
 } from '../config.js';
+import {
+  COMMERCIAL_LLM_PRESETS,
+  decryptApiKey,
+  encryptApiKey,
+  maskApiKey,
+  testCommercialLlmConnection,
+} from '../services/llm-client.js';
 import type { JsonStore } from '../storage/json-store.js';
 
 interface UpdateConfigBody {
+  llmProvider?: unknown;
   ollamaBaseUrl?: unknown;
   ollamaModel?: unknown;
   ollamaTimeoutMs?: unknown;
+  commercialPreset?: unknown;
+  commercialBaseUrl?: unknown;
+  commercialModel?: unknown;
+  commercialApiKey?: unknown;
+  clearCommercialApiKey?: unknown;
   defaultSubmissionMode?: unknown;
   tailoringStrictness?: unknown;
   neverClaimTerms?: unknown;
@@ -57,11 +75,22 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
 
   async function buildConfigPayload(locals: { hasUsers?: boolean; authUser?: { role?: string } }) {
     const data = await store.read();
+    const llmProvider: LlmProviderType =
+      data.settings.llmProvider === 'commercial' ? 'commercial' : 'ollama';
     const hostDefaultBaseUrl = config.ollamaBaseUrl;
     const hostDefaultModel = config.ollamaModel;
     const ollamaBaseUrl = data.settings.ollamaBaseUrl || hostDefaultBaseUrl;
     const ollamaModel = data.settings.ollamaModel || hostDefaultModel;
     const ollamaTimeoutMs = data.settings.ollamaTimeoutMs || config.ollamaTimeoutMs;
+    const commercialPreset: CommercialLlmPreset =
+      data.settings.commercialPreset && data.settings.commercialPreset in COMMERCIAL_LLM_PRESETS
+        ? data.settings.commercialPreset
+        : 'openai';
+    const presetDef = COMMERCIAL_LLM_PRESETS[commercialPreset];
+    const commercialBaseUrl = data.settings.commercialBaseUrl || presetDef.baseUrl;
+    const commercialModel = data.settings.commercialModel || presetDef.defaultModel;
+    const hasCommercialApiKey = Boolean(data.settings.commercialApiKeyEnc);
+    const commercialApiKeyHint = data.settings.commercialApiKeyHint || '';
     const defaultSubmissionMode =
       data.settings.defaultSubmissionMode || config.defaultSubmissionMode;
     const tailoringStrictness: TruthfulnessStrictness =
@@ -70,6 +99,7 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       ? data.settings.neverClaimTerms
       : [];
     const usingHostDefaultModel =
+      llmProvider === 'ollama' &&
       ollamaBaseUrl.replace(/\/+$/, '') === hostDefaultBaseUrl.replace(/\/+$/, '') &&
       ollamaModel === hostDefaultModel;
 
@@ -78,9 +108,16 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
 
     return {
       ok: true,
+      llmProvider,
       ollamaBaseUrl,
       ollamaModel,
       ollamaTimeoutMs,
+      commercialPreset,
+      commercialBaseUrl,
+      commercialModel,
+      hasCommercialApiKey,
+      commercialApiKeyHint,
+      commercialPresets: Object.values(COMMERCIAL_LLM_PRESETS),
       defaultSubmissionMode,
       tailoringStrictness,
       neverClaimTerms,
@@ -197,6 +234,54 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
     }),
   );
 
+  router.post(
+    '/config/test-commercial-llm',
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as UpdateConfigBody;
+      const data = await store.read();
+      const preset: CommercialLlmPreset =
+        typeof body.commercialPreset === 'string' && body.commercialPreset in COMMERCIAL_LLM_PRESETS
+          ? (body.commercialPreset as CommercialLlmPreset)
+          : data.settings.commercialPreset && data.settings.commercialPreset in COMMERCIAL_LLM_PRESETS
+            ? data.settings.commercialPreset
+            : 'openai';
+      const presetDef = COMMERCIAL_LLM_PRESETS[preset];
+      const rawUrl =
+        typeof body.commercialBaseUrl === 'string' && body.commercialBaseUrl.trim()
+          ? body.commercialBaseUrl.trim()
+          : data.settings.commercialBaseUrl || presetDef.baseUrl;
+      if (!rawUrl) {
+        throw new HttpError(400, 'API Base URL is required', 'INVALID_CONFIG');
+      }
+      const safeUrl = await validateOllamaBaseUrl(rawUrl, res.locals);
+      const model =
+        typeof body.commercialModel === 'string' && body.commercialModel.trim()
+          ? body.commercialModel.trim()
+          : data.settings.commercialModel || presetDef.defaultModel;
+      if (!model) {
+        throw new HttpError(400, 'Model name is required', 'INVALID_CONFIG');
+      }
+      const apiKey =
+        typeof body.commercialApiKey === 'string' && body.commercialApiKey.trim()
+          ? body.commercialApiKey.trim()
+          : decryptApiKey(data.settings.commercialApiKeyEnc);
+      if (!apiKey) {
+        throw new HttpError(400, 'Please enter an API key first', 'INVALID_CONFIG');
+      }
+
+      const result = await testCommercialLlmConnection({
+        provider: 'commercial',
+        commercialPreset: preset,
+        baseUrl: safeUrl,
+        model,
+        apiKey,
+        timeoutMs: 12000,
+      });
+
+      res.json({ ok: true, ...result });
+    }),
+  );
+
   router.get(
     '/config',
     asyncHandler(async (_req, res) => {
@@ -209,6 +294,25 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
     '/config',
     asyncHandler(async (req, res) => {
       const body = (req.body ?? {}) as UpdateConfigBody;
+
+      if (body.llmProvider !== undefined) {
+        if (body.llmProvider !== 'ollama' && body.llmProvider !== 'commercial') {
+          throw new HttpError(400, 'llmProvider must be "ollama" or "commercial"', 'INVALID_CONFIG');
+        }
+      }
+
+      if (body.commercialPreset !== undefined) {
+        if (
+          typeof body.commercialPreset !== 'string' ||
+          !(body.commercialPreset in COMMERCIAL_LLM_PRESETS)
+        ) {
+          throw new HttpError(400, 'Invalid commercialPreset', 'INVALID_CONFIG');
+        }
+      }
+
+      if (body.commercialBaseUrl !== undefined && typeof body.commercialBaseUrl === 'string' && body.commercialBaseUrl.trim()) {
+        await validateOllamaBaseUrl(body.commercialBaseUrl, res.locals);
+      }
 
       if (body.ollamaBaseUrl !== undefined) {
         if (typeof body.ollamaBaseUrl !== 'string' || !body.ollamaBaseUrl.trim()) {
@@ -264,7 +368,32 @@ export function createConfigRouter(store: JsonStore, config: AppConfig): Router 
       }
 
       await store.update((draft) => {
+        if (body.llmProvider === 'ollama' || body.llmProvider === 'commercial') {
+          draft.settings.llmProvider = body.llmProvider;
+        }
+        if (
+          typeof body.commercialPreset === 'string' &&
+          body.commercialPreset in COMMERCIAL_LLM_PRESETS
+        ) {
+          draft.settings.commercialPreset = body.commercialPreset as CommercialLlmPreset;
+        }
+        if (typeof body.commercialBaseUrl === 'string' && body.commercialBaseUrl.trim()) {
+          draft.settings.commercialBaseUrl = body.commercialBaseUrl.trim().replace(/\/+$/, '');
+        }
+        if (typeof body.commercialModel === 'string' && body.commercialModel.trim()) {
+          draft.settings.commercialModel = body.commercialModel.trim();
+        }
+        if (body.clearCommercialApiKey === true) {
+          delete draft.settings.commercialApiKeyEnc;
+          delete draft.settings.commercialApiKeyHint;
+        } else if (typeof body.commercialApiKey === 'string' && body.commercialApiKey.trim()) {
+          const cleanKey = body.commercialApiKey.trim();
+          draft.settings.commercialApiKeyEnc = encryptApiKey(cleanKey);
+          draft.settings.commercialApiKeyHint = maskApiKey(cleanKey);
+        }
+
         if (body.resetOllamaToHostDefault === true) {
+          draft.settings.llmProvider = 'ollama';
           delete draft.settings.ollamaBaseUrl;
           delete draft.settings.ollamaModel;
         } else {

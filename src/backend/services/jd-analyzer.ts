@@ -1,17 +1,22 @@
 import type {
+  CommercialLlmPreset,
   CompetencyMatchItem,
   ExtractedJdRequirements,
   JobPosting,
   JobStructuredDetails,
+  LlmProviderType,
   ResumeSections,
 } from '../../shared/types.js';
-import { isHostOllamaUrl, withHostLlmSlot } from './llm-queue.js';
+import { chatWithLlm } from './llm-client.js';
 import { extractSkillsFromText } from './matcher.js';
 
 export interface JdAnalyzerOllamaConfig {
+  provider?: LlmProviderType;
   baseUrl: string;
   model: string;
   timeoutMs: number;
+  apiKey?: string;
+  commercialPreset?: CommercialLlmPreset;
   enabled?: boolean;
 }
 
@@ -424,28 +429,25 @@ export async function analyzeCompetencyMatrix(
     };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(ollamaConfig.timeoutMs, 25000));
-
   try {
-    const endpoint = `${ollamaConfig.baseUrl.replace(/\/+$/, '')}/api/chat`;
-    const response = await withHostLlmSlot(isHostOllamaUrl(ollamaConfig.baseUrl), () =>
-      fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: ollamaConfig.model,
-          stream: false,
-          format: 'json',
-          options: { temperature: 0.1, num_predict: 900 },
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      }),
+    const rawContent = await chatWithLlm(
+      {
+        provider: ollamaConfig.provider ?? 'ollama',
+        baseUrl: ollamaConfig.baseUrl,
+        model: ollamaConfig.model,
+        timeoutMs: Math.max(ollamaConfig.timeoutMs, 25000),
+        apiKey: ollamaConfig.apiKey,
+        commercialPreset: ollamaConfig.commercialPreset,
+        enabled: ollamaConfig.enabled,
+      },
+      {
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.1,
+        maxTokens: 900,
+        jsonMode: true,
+      },
     );
-    if (!response.ok) throw new Error(`Ollama HTTP ${response.status}`);
-    const json = (await response.json()) as { message?: { content?: string }; response?: string };
-    const parsed = extractJsonObject(json.message?.content ?? json.response ?? '');
+    const parsed = extractJsonObject(rawContent);
     const rawItems = Array.isArray(parsed?.competencies) ? parsed.competencies : [];
     const valid: CompetencyMatchItem[] = rawItems
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
@@ -473,10 +475,8 @@ export async function analyzeCompetencyMatrix(
       competencies: buildHeuristicMatrix(),
       structuredUpdate: parsedStruct,
       fallbackUsed: true,
-      warning: `Ollama unavailable (${err instanceof Error ? err.message : 'offline'}); used fast local competency matcher.`,
+      warning: `LLM unavailable (${err instanceof Error ? err.message : 'offline'}); used fast local competency matcher.`,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -530,32 +530,24 @@ export async function analyzeJobDescription(
     };
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.max(ollamaConfig.timeoutMs, 15000));
-
   try {
-    const endpoint = `${ollamaConfig.baseUrl.replace(/\/+$/, '')}/api/chat`;
-    const response = await withHostLlmSlot(isHostOllamaUrl(ollamaConfig.baseUrl), () =>
-      fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          model: ollamaConfig.model,
-          stream: false,
-          format: 'json',
-          options: { temperature: 0.1, num_predict: 500 },
-          messages: [{ role: 'user', content: prompt }],
-        }),
-      }),
+    const rawContent = await chatWithLlm(
+      {
+        provider: ollamaConfig.provider ?? 'ollama',
+        baseUrl: ollamaConfig.baseUrl,
+        model: ollamaConfig.model,
+        timeoutMs: Math.max(ollamaConfig.timeoutMs, 15000),
+        apiKey: ollamaConfig.apiKey,
+        commercialPreset: ollamaConfig.commercialPreset,
+        enabled: ollamaConfig.enabled,
+      },
+      {
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.1,
+        maxTokens: 500,
+        jsonMode: true,
+      },
     );
-
-    if (!response.ok) {
-      throw new Error(`Ollama returned HTTP ${response.status}`);
-    }
-
-    const json = (await response.json()) as { message?: { content?: string }; response?: string };
-    const rawContent = json.message?.content ?? json.response ?? '';
     const parsed = extractJsonObject(rawContent);
     if (!parsed) {
       throw new Error('Ollama did not return a valid JSON object');
@@ -614,9 +606,7 @@ export async function analyzeJobDescription(
     return {
       requirements: heuristic,
       fallbackUsed: true,
-      warning: `Ollama JD extraction unavailable (${err instanceof Error ? err.message : 'offline'}); used fast heuristic extraction.`,
+      warning: `LLM JD extraction unavailable (${err instanceof Error ? err.message : 'offline'}); used fast heuristic extraction.`,
     };
-  } finally {
-    clearTimeout(timeout);
   }
 }

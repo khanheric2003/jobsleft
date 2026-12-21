@@ -5,7 +5,7 @@ import type { CoverLetterRecord, JobPosting, TailoredResume, UserProfile } from 
 import type { AppConfig } from '../config.js';
 import type { JsonStore } from '../storage/json-store.js';
 import { parseExportFormat } from './exporter.js';
-import { isHostOllamaUrl, withHostLlmSlot } from './llm-queue.js';
+import { chatWithLlm, resolveLlmRuntime } from './llm-client.js';
 
 function buildFallbackCoverLetter(
   profile: UserProfile,
@@ -84,9 +84,7 @@ export async function generateCoverLetter(
   }
 
   const tailored = data.tailoredResumes[jobId];
-  const baseUrl = (data.settings.ollamaBaseUrl || config.ollamaBaseUrl).replace(/\/+$/, '');
-  const model = data.settings.ollamaModel || config.ollamaModel;
-  const timeoutMs = data.settings.ollamaTimeoutMs || config.ollamaTimeoutMs;
+  const runtime = resolveLlmRuntime(data.settings, config);
 
   let content = '';
   let fallbackUsed = false;
@@ -104,35 +102,15 @@ export async function generateCoverLetter(
       .filter(Boolean)
       .join('\n\n');
 
-    const res = await withHostLlmSlot(isHostOllamaUrl(baseUrl), () =>
-      fetch(`${baseUrl}/api/chat`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout(timeoutMs),
-        body: JSON.stringify({
-          model,
-          stream: false,
-          messages: [
-            {
-              role: 'system',
-              content: 'You are an expert career coach who writes truthful, concise cover letters tailored to the job description.',
-            },
-            { role: 'user', content: prompt },
-          ],
-        }),
-      }),
-    );
-
-    if (!res.ok) {
-      throw new Error(`Ollama returned HTTP ${res.status}`);
-    }
-
-    const json = (await res.json()) as { message?: { content?: string }; response?: string };
-    const text = (json.message?.content ?? json.response ?? '').trim();
-    if (!text) {
-      throw new Error('Ollama returned an empty response');
-    }
-    content = text;
+    content = await chatWithLlm(runtime, {
+      messages: [
+        {
+          role: 'system',
+          content: 'You are an expert career coach who writes truthful, concise cover letters tailored to the job description.',
+        },
+        { role: 'user', content: prompt },
+      ],
+    });
   } catch (err) {
     fallbackUsed = true;
     warning = `Ollama unavailable (${err instanceof Error ? err.message : 'connection failed'}). Generated cover letter using local template fallback.`;

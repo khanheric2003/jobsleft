@@ -366,8 +366,8 @@ export const App: React.FC = () => {
             >
               <span className="status-dot" />
               <span>
-                Ollama ({health?.ollama?.model || config?.ollamaModel || 'llama3.2'}):{' '}
-                {ollamaReachable ? 'Connected' : 'Offline'}
+                {health?.ollama?.providerLabel || 'Ollama'} ({health?.ollama?.model || config?.ollamaModel || 'llama3.2'}):{' '}
+                {ollamaReachable ? (health?.ollama?.provider === 'commercial' ? 'Ready' : 'Connected') : 'Offline'}
               </span>
             </div>
 

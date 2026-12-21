@@ -4,7 +4,7 @@ import { Router } from 'express';
 import { HttpError, createInitialTailoredResume } from '../../shared/constants.js';
 import type { ApplicationStatus, AtsType, SubmissionMode } from '../../shared/types.js';
 import { type AppConfig, asyncHandler, resolveSiteCredentials } from '../config.js';
-import { isHostOllamaUrl, withHostLlmSlot } from '../services/llm-queue.js';
+import { chatWithLlm, resolveLlmRuntime } from '../services/llm-client.js';
 import { upsertApplication } from '../services/tracker.js';
 import type { JsonStore } from '../storage/json-store.js';
 
@@ -219,9 +219,7 @@ export function createExtensionRouter(store: JsonStore, config: AppConfig): Rout
         .map((e) => `${e.role} at ${e.company}: ${e.bullets.slice(0, 2).join(' ')}`)
         .join('\n');
 
-      const baseUrl = (data.settings.ollamaBaseUrl || config.ollamaBaseUrl).replace(/\/+$/, '');
-      const model = data.settings.ollamaModel || config.ollamaModel;
-      const timeoutMs = Math.min(data.settings.ollamaTimeoutMs || config.ollamaTimeoutMs, 25000);
+      const runtime = resolveLlmRuntime(data.settings, config);
 
       let answer = '';
       let fallbackUsed = false;
@@ -239,36 +237,17 @@ export function createExtensionRouter(store: JsonStore, config: AppConfig): Rout
           .filter(Boolean)
           .join('\n\n');
 
-        const response = await withHostLlmSlot(isHostOllamaUrl(baseUrl), () =>
-          fetch(`${baseUrl}/api/chat`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: AbortSignal.timeout(timeoutMs),
-            body: JSON.stringify({
-              model,
-              stream: false,
-              messages: [
-                {
-                  role: 'system',
-                  content:
-                    'You are a concise, honest job application assistant writing natural first-person responses based strictly on the applicant profile.',
-                },
-                { role: 'user', content: prompt },
-              ],
-            }),
-          }),
-        );
-
-        if (!response.ok) {
-          throw new Error(`Ollama returned HTTP ${response.status}`);
-        }
-
-        const json = (await response.json()) as { message?: { content?: string }; response?: string };
-        const text = (json.message?.content ?? json.response ?? '').trim();
-        if (!text) {
-          throw new Error('Empty Ollama response');
-        }
-        answer = text;
+        answer = await chatWithLlm(runtime, {
+          timeoutMs: Math.min(runtime.timeoutMs, 25000),
+          messages: [
+            {
+              role: 'system',
+              content:
+                'You are a concise, honest job application assistant writing natural first-person responses based strictly on the applicant profile.',
+            },
+            { role: 'user', content: prompt },
+          ],
+        });
       } catch {
         fallbackUsed = true;
         answer =

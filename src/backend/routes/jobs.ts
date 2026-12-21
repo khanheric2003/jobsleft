@@ -9,7 +9,7 @@ import {
   cleanRawJobDescription,
   parseStructuredJobDescription,
 } from '../services/jd-analyzer.js';
-import { isHostOllamaUrl, withHostLlmSlot } from '../services/llm-queue.js';
+import { chatWithLlm, resolveLlmRuntime } from '../services/llm-client.js';
 import { computeMatch } from '../services/matcher.js';
 import {
   type SubmitManualJobInput,
@@ -197,13 +197,7 @@ export function createJobsRouter(store: JsonStore, config: AppConfig): Router {
         throw new HttpError(404, `Job not found: ${jobId}`, 'JOB_NOT_FOUND');
       }
 
-      const ollamaBaseUrl = snapshot.settings.ollamaBaseUrl || config.ollamaBaseUrl;
-      const ollamaModel = snapshot.settings.ollamaModel || config.ollamaModel;
-      const analysis = await analyzeJobDescription(target, {
-        baseUrl: ollamaBaseUrl,
-        model: ollamaModel,
-        timeoutMs: config.ollamaTimeoutMs,
-      });
+      const analysis = await analyzeJobDescription(target, resolveLlmRuntime(snapshot.settings, config));
 
       const updatedJob = await store.update((draft) => {
         const job = draft.jobs.find((j) => j.id === jobId);
@@ -297,14 +291,11 @@ export function createJobsRouter(store: JsonStore, config: AppConfig): Router {
         }
       }
 
-      const ollamaBaseUrl = snapshot.settings.ollamaBaseUrl || config.ollamaBaseUrl;
-      const ollamaModel = snapshot.settings.ollamaModel || config.ollamaModel;
-
-      const result = await analyzeCompetencyMatrix(target, activeSections, {
-        baseUrl: ollamaBaseUrl,
-        model: ollamaModel,
-        timeoutMs: config.ollamaTimeoutMs,
-      });
+      const result = await analyzeCompetencyMatrix(
+        target,
+        activeSections,
+        resolveLlmRuntime(snapshot.settings, config),
+      );
 
       const updatedJob = await store.update((draft) => {
         const job = draft.jobs.find((j) => j.id === jobId);
@@ -428,37 +419,19 @@ export function createJobsRouter(store: JsonStore, config: AppConfig): Router {
             .slice(-6)
         : [];
 
-      const ollamaBaseUrl = data.settings.ollamaBaseUrl || config.ollamaBaseUrl;
-      const ollamaModel = data.settings.ollamaModel || config.ollamaModel;
-      const ollamaTimeoutMs = data.settings.ollamaTimeoutMs || config.ollamaTimeoutMs;
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), Math.max(ollamaTimeoutMs, 20000));
+      const runtime = resolveLlmRuntime(data.settings, config);
 
       try {
-        const endpoint = `${ollamaBaseUrl.replace(/\/+$/, '')}/api/chat`;
-        const response = await withHostLlmSlot(isHostOllamaUrl(ollamaBaseUrl), () =>
-          fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: controller.signal,
-            body: JSON.stringify({
-              model: ollamaModel,
-              stream: false,
-              options: { temperature: 0.3, num_predict: 420 },
-              messages: [
-                { role: 'system', content: systemPrompt },
-                ...historyMessages,
-                { role: 'user', content: userMessage },
-              ],
-            }),
-          }),
-        );
-        if (!response.ok) {
-          throw new Error(`Ollama HTTP ${response.status}`);
-        }
-        const json = (await response.json()) as { message?: { content?: string }; response?: string };
-        const reply = (json.message?.content ?? json.response ?? '').trim();
-        if (!reply) throw new Error('Empty Ollama response');
+        const reply = await chatWithLlm(runtime, {
+          timeoutMs: Math.max(runtime.timeoutMs, 20000),
+          temperature: 0.3,
+          maxTokens: 420,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            ...historyMessages,
+            { role: 'user', content: userMessage },
+          ],
+        });
         res.json({ ok: true, reply, fallbackUsed: false });
       } catch (err) {
         const fallbackLines = [
@@ -474,10 +447,8 @@ export function createJobsRouter(store: JsonStore, config: AppConfig): Router {
           ok: true,
           reply: fallbackLines,
           fallbackUsed: true,
-          warning: `Ollama offline (${err instanceof Error ? err.message : 'unreachable'}); showing local ATS fit breakdown.`,
+          warning: `LLM offline (${err instanceof Error ? err.message : 'unreachable'}); showing local ATS fit breakdown.`,
         });
-      } finally {
-        clearTimeout(timeout);
       }
     }),
   );

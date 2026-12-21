@@ -19,6 +19,7 @@ import type {
 } from '../../shared/types.js';
 import type { AppConfig } from '../config.js';
 import type { JsonStore } from '../storage/json-store.js';
+import { resolveLlmRuntime } from './llm-client.js';
 import {
   formatProposedValuePreview,
   isValidResumeSectionKey,
@@ -305,16 +306,17 @@ export async function chatTailoredResume(
     return {
       job,
       sections: cloneResumeSections(tailored.sections),
-      ollamaBaseUrl: draft.settings.ollamaBaseUrl || config.ollamaBaseUrl,
-      ollamaModel: draft.settings.ollamaModel || config.ollamaModel,
-      ollamaTimeoutMs: draft.settings.ollamaTimeoutMs || config.ollamaTimeoutMs,
+      runtime: resolveLlmRuntime(draft.settings, config),
     };
   });
 
   const ollamaResult = await requestOllamaSectionEdit({
-    baseUrl: prep.ollamaBaseUrl,
-    model: prep.ollamaModel,
-    timeoutMs: prep.ollamaTimeoutMs,
+    provider: prep.runtime.provider,
+    baseUrl: prep.runtime.baseUrl,
+    model: prep.runtime.model,
+    timeoutMs: prep.runtime.timeoutMs,
+    apiKey: prep.runtime.apiKey,
+    commercialPreset: prep.runtime.commercialPreset,
     targetSection,
     instruction,
     sections: prep.sections,
