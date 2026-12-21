@@ -9,13 +9,20 @@ import {
 import { AgentAutoPilotView, type AgentQueueEntry } from './components/AgentAutoPilotView.js';
 import { ApplicationsTrackerView } from './components/ApplicationsTrackerView.js';
 import { AuthView } from './components/AuthView.js';
-import { BarChartIcon, BriefcaseIcon, FileTextIcon, SparkleIcon, UserIcon } from './components/Icons.js';
+import {
+  BarChartIcon,
+  BriefcaseIcon,
+  FileTextIcon,
+  SettingsIcon,
+  SparkleIcon,
+  UserIcon,
+} from './components/Icons.js';
 import type { JobDetailSectionTab } from './components/JobDetailView.js';
 import { JobsView } from './components/JobsView.js';
 import { ProfileSettingsView } from './components/ProfileSettingsView.js';
 import { ResumeLibraryView } from './components/ResumeLibraryView.js';
 
-type TabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'settings';
+type TabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'profile' | 'settings';
 
 function parseJobRouteFromLocation(): {
   jobId: string | null;
@@ -126,7 +133,7 @@ export const App: React.FC = () => {
       setDetailSection(route.section);
       setSelectedJobId(route.jobId);
     } else {
-      if (tabParam && ['jobs', 'resume', 'agent', 'tracker', 'settings'].includes(tabParam)) {
+      if (tabParam && ['jobs', 'resume', 'agent', 'tracker', 'profile', 'settings'].includes(tabParam)) {
         setActiveTab(tabParam);
       }
       if (jobParam) {
@@ -323,12 +330,22 @@ export const App: React.FC = () => {
 
           <button
             type="button"
+            className={`jr-nav-item ${activeTab === 'profile' ? 'active' : ''}`}
+            data-testid="tab-profile"
+            onClick={() => setActiveTab('profile')}
+          >
+            <UserIcon className="jr-nav-icon" />
+            <span>Profile</span>
+          </button>
+
+          <button
+            type="button"
             className={`jr-nav-item ${activeTab === 'settings' ? 'active' : ''}`}
             data-testid="tab-settings"
             onClick={() => setActiveTab('settings')}
           >
-            <UserIcon className="jr-nav-icon" />
-            <span>Profile &amp; Settings</span>
+            <SettingsIcon className="jr-nav-icon" />
+            <span>Settings</span>
           </button>
         </nav>
 
@@ -553,8 +570,22 @@ export const App: React.FC = () => {
           />
         )}
 
+        {activeTab === 'profile' && (
+          <ProfileSettingsView
+            mode="profile"
+            config={config}
+            extensionSync={health?.extensionSync ?? null}
+            onConfigUpdated={refreshHealthAndConfig}
+            onMasterResumeUpdated={async () => {
+              await refreshJobs();
+              await refreshApplications();
+            }}
+          />
+        )}
+
         {activeTab === 'settings' && (
           <ProfileSettingsView
+            mode="settings"
             config={config}
             extensionSync={health?.extensionSync ?? null}
             onConfigUpdated={refreshHealthAndConfig}

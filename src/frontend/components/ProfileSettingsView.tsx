@@ -10,6 +10,7 @@ import type {
 import { apiClient, type ConfigResponse, type OllamaModelInfo } from '../api/client.js';
 
 interface ProfileSettingsViewProps {
+  mode?: 'profile' | 'settings' | 'all';
   config: ConfigResponse | null;
   extensionSync: ExtensionSyncState | null;
   onConfigUpdated: () => Promise<void> | void;
@@ -25,11 +26,14 @@ const SITE_LABELS: Record<CredentialSite, string> = {
 };
 
 export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
+  mode = 'all',
   config,
   extensionSync,
   onConfigUpdated,
   onMasterResumeUpdated,
 }) => {
+  const showSettings = mode === 'all' || mode === 'settings';
+  const showProfile = mode === 'all' || mode === 'profile';
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [masterResume, setMasterResume] = useState<MasterResume | null>(null);
   const [masterSkillsText, setMasterSkillsText] = useState('');
@@ -101,11 +105,10 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   }, []);
 
   useEffect(() => {
-    if (!config) return;
+    if (!config || configDirtyRef.current) return;
     if (Array.isArray(config.availableModels)) {
       setAvailableModels(config.availableModels);
     }
-    if (configDirtyRef.current) return;
     setOllamaBaseUrl(config.ollamaBaseUrl);
     setOllamaModel(config.ollamaModel);
     setOllamaTimeoutMs(config.ollamaTimeoutMs);
@@ -121,9 +124,13 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
     try {
       const res = await apiClient.listOllamaModels(ollamaBaseUrl);
       const nextModels = res.models ?? [];
+      configDirtyRef.current = true;
       setAvailableModels(nextModels);
       if (nextModels.length > 0) {
         setCustomModelMode(false);
+        if (!nextModels.some((m) => m.name === ollamaModel)) {
+          setOllamaModel(nextModels[0].name);
+        }
       }
       if (res.reachable) {
         setScanStatusText(
@@ -250,6 +257,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         </div>
       )}
 
+      {showSettings && (
       <div className="settings-top-grid">
         <section className="card">
           <h3>Runtime Ollama &amp; Extension Settings</h3>
@@ -521,8 +529,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
           </div>
         </section>
       </div>
+      )}
 
-      {profile && (
+      {showProfile && profile && (
         <section className="card">
           <h3>Applicant Profile (Used for ATS Auto-Fill)</h3>
           <form className="stack-form" onSubmit={handleSaveProfile}>
@@ -1559,7 +1568,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
         </section>
       )}
 
-      {masterResume && (
+      {showProfile && masterResume && (
         <section className="card">
           <h3>Master Resume (Baseline for Matching &amp; Tailoring)</h3>
           <form className="stack-form" onSubmit={handleSaveMasterResume}>

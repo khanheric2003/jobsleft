@@ -126,12 +126,13 @@ test.describe('Companion Web App Dashboard E2E', () => {
     expect(txtText).toContain('SUMMARY');
     expect(txtText).toContain('SKILLS');
 
-    // 6. Offline Ollama Fallback Banner & ProfileSettingsView Save
-    await page.getByTestId('tab-settings').click();
+    // 6. Offline Ollama Fallback Banner & Profile/Settings Save
+    await page.getByTestId('tab-profile').click();
     await page.getByTestId('profile-fullname').fill('Alex Jordan Updated');
     await page.getByTestId('save-profile-btn').click();
     await expect(page.getByText('Profile saved.')).toBeVisible();
 
+    await page.getByTestId('tab-settings').click();
     await page.getByTestId('settings-ollama-url').fill('http://127.0.0.1:1');
     await page.getByTestId('save-config-btn').click();
     await expect(page.getByTestId('ollama-status-badge')).toContainText(/Offline/i);
@@ -171,7 +172,7 @@ test.describe('Companion Web App Dashboard E2E', () => {
       'Drafting recruiter follow-up note',
     );
 
-    await page.getByTestId('tab-settings').click();
+    await page.getByTestId('tab-profile').click();
     await expect(page.getByTestId('profile-fullname')).toHaveValue('Alex Jordan Updated');
 
     expect(pageErrors).toEqual([]);
