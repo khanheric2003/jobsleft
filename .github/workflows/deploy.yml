@@ -15,5 +15,6 @@ jobs:
         run: |
           mkdir -p "$HOME/jobsleft-data/data" "$HOME/jobsleft-data/pgdata"
           cp "$HOME/jobsleft-data/.env" .env
+          docker rm -f jobsleft || true
           JOBSLEFT_DATA_DIR="$HOME/jobsleft-data/data" JOBSLEFT_PGDATA_DIR="$HOME/jobsleft-data/pgdata" docker compose up -d --build
           docker image prune -f
