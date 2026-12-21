@@ -253,7 +253,25 @@ export function createResumesRouter({
         const isDefaultPlaceholder =
           draft.profile.email === 'alex.jordan@example.com' ||
           draft.masterResume.title === 'Alex Jordan — Senior Full-Stack Engineer';
-        const shouldBePrimary = Boolean(body.setPrimary) || isDefaultPlaceholder;
+        const isBlankWorkspace =
+          draft.masterResume.experience.length === 0 &&
+          draft.masterResume.projects.length === 0 &&
+          !draft.masterResume.rawText.trim();
+        const shouldBePrimary = Boolean(body.setPrimary) || isDefaultPlaceholder || isBlankWorkspace;
+
+        // Remove the auto-generated empty placeholder resume when a new user uploads their first real resume
+        if (isBlankWorkspace) {
+          for (let i = list.length - 1; i >= 0; i--) {
+            const item = list[i];
+            if (
+              item.id === 'base_primary' &&
+              item.sections.experience.length === 0 &&
+              item.sections.projects.length === 0
+            ) {
+              list.splice(i, 1);
+            }
+          }
+        }
 
         const record: BaseResumeRecord = {
           id: `base_${Date.now()}_${crypto.randomBytes(2).toString('hex')}`,
@@ -321,6 +339,12 @@ export function createResumesRouter({
                 currentlyWorking: /present|current/i.test(e.endDate),
                 jobDescription: e.bullets.join('\n'),
               }));
+              if (!draft.profile.currentTitle && record.sections.experience[0]?.role) {
+                draft.profile.currentTitle = record.sections.experience[0].role;
+              }
+              if (!draft.profile.currentCompany && record.sections.experience[0]?.company) {
+                draft.profile.currentCompany = record.sections.experience[0].company;
+              }
             }
             if (record.sections.education.length > 0 && (!draft.profile.education?.length || isDefaultPlaceholder)) {
               draft.profile.education = record.sections.education.map((ed) => ({
@@ -438,6 +462,32 @@ export function createResumesRouter({
           ...job,
           match: computeMatch(draft.masterResume, job),
         }));
+        // Sync empty profile autofill sections from the newly selected primary resume
+        if (found.sections.skills.length > 0) {
+          draft.profile.skills = [...found.sections.skills];
+        }
+        if (found.sections.experience.length > 0 && !draft.profile.workExperience?.length) {
+          draft.profile.workExperience = found.sections.experience.map((e) => ({
+            id: e.id,
+            company: e.company,
+            jobTitle: e.role,
+            location: e.location,
+            startDate: e.startDate,
+            endDate: e.endDate,
+            currentlyWorking: /present|current/i.test(e.endDate),
+            jobDescription: e.bullets.join('\n'),
+          }));
+        }
+        if (found.sections.education.length > 0 && !draft.profile.education?.length) {
+          draft.profile.education = found.sections.education.map((ed) => ({
+            id: ed.id,
+            schoolName: ed.institution,
+            accreditation: [ed.degree, ed.field].filter(Boolean).join(', '),
+            gpa: ed.gpa,
+            endDate: ed.graduationDate,
+          }));
+        }
+        draft.profile.updatedAt = now;
         return list;
       });
       res.json({ ok: true, resumes: updated });
