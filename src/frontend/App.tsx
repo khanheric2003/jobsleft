@@ -19,6 +19,7 @@ import {
 } from './components/Icons.js';
 import type { JobDetailSectionTab } from './components/JobDetailView.js';
 import { JobsView } from './components/JobsView.js';
+import { PrivacyPolicyView } from './components/PrivacyPolicyView.js';
 import { ProfileSettingsView } from './components/ProfileSettingsView.js';
 import { ResumeLibraryView } from './components/ResumeLibraryView.js';
 
@@ -54,6 +55,9 @@ export const App: React.FC = () => {
   );
   const [detailSection, setDetailSection] = useState<JobDetailSectionTab>(
     () => parseJobRouteFromLocation().section,
+  );
+  const [isPrivacyRoute, setIsPrivacyRoute] = useState<boolean>(
+    () => window.location.pathname.replace(/\/+$/, '') === '/privacy',
   );
   const [bootError, setBootError] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -142,6 +146,7 @@ export const App: React.FC = () => {
     }
 
     const onPopState = () => {
+      setIsPrivacyRoute(window.location.pathname.replace(/\/+$/, '') === '/privacy');
       const next = parseJobRouteFromLocation();
       setDetailJobId(next.jobId);
       setDetailSection(next.section);
@@ -248,6 +253,17 @@ export const App: React.FC = () => {
 
   const ollamaReachable = health?.ollama?.reachable ?? config?.ollamaStatus?.reachable ?? false;
   const sync = health?.extensionSync;
+
+  if (isPrivacyRoute) {
+    return (
+      <PrivacyPolicyView
+        onBack={() => {
+          window.history.pushState({}, '', '/');
+          setIsPrivacyRoute(false);
+        }}
+      />
+    );
+  }
 
   if (!authChecked) {
     return (

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "JobsLeft",
   "version": "0.1.0",
-  "description": "Scan job pages, authenticate via local companion credentials, auto-fill ATS forms with tailored resumes, and submit or pause for review.",
+  "description": "Import job postings, auto-fill ATS application forms with tailored resumes, and track applications with JobsLeft.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
