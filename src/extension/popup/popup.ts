@@ -59,8 +59,15 @@ function setStatusLog(message: string): void {
   statusLogEl.textContent = message;
 }
 
+declare const __JOBSLEFT_DEFAULT_BACKEND_URL__: string | undefined;
+
+const DEFAULT_BACKEND_URL =
+  typeof __JOBSLEFT_DEFAULT_BACKEND_URL__ === 'string' && __JOBSLEFT_DEFAULT_BACKEND_URL__
+    ? __JOBSLEFT_DEFAULT_BACKEND_URL__
+    : 'https://jobsleft.khanh-bui.com';
+
 function getBackendBaseUrl(): string {
-  return (backendUrlInput.value.trim() || 'https://jobsleft.khanh-bui.com').replace(/\/+$/, '');
+  return (backendUrlInput.value.trim() || DEFAULT_BACKEND_URL).replace(/\/+$/, '');
 }
 
 function renderModeButtons(mode: SubmissionMode): void {
@@ -248,41 +255,62 @@ async function loadAutofillProfile(): Promise<void> {
     setFieldVal('af-additionalInfo', p.additionalInfo);
     setFieldVal('af-signupEmail', p.signupEmail || p.email);
 
-function escapeHtml(val?: string): string {
-  return (val ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
     const eduListEl = document.getElementById('af-education-list');
     if (eduListEl) {
       const edus = p.education ?? [];
-      eduListEl.innerHTML =
-        edus.length === 0
-          ? '<div class="muted-xs">Edit in Dashboard → Profile & Settings</div>'
-          : edus
-              .map(
-                (e, i) =>
-                  `<div class="mini-card"><strong>Education ${i + 1}: ${escapeHtml(e.schoolName)}</strong><div>${escapeHtml(e.accreditation)}</div><div class="muted-xs">${escapeHtml(e.startDate)} – ${escapeHtml(e.endDate) || (e.currentlyStudying ? 'Present' : '')}</div></div>`,
-              )
-              .join('');
+      eduListEl.replaceChildren();
+      if (edus.length === 0) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className = 'muted-xs';
+        emptyDiv.textContent = 'Edit in Dashboard → Profile';
+        eduListEl.appendChild(emptyDiv);
+      } else {
+        for (let i = 0; i < edus.length; i += 1) {
+          const e = edus[i];
+          const card = document.createElement('div');
+          card.className = 'mini-card';
+          const titleEl = document.createElement('strong');
+          titleEl.textContent = `Education ${i + 1}: ${e.schoolName ?? ''}`;
+          const accEl = document.createElement('div');
+          accEl.textContent = e.accreditation ?? '';
+          const datesEl = document.createElement('div');
+          datesEl.className = 'muted-xs';
+          datesEl.textContent = `${e.startDate ?? ''} – ${e.endDate || (e.currentlyStudying ? 'Present' : '')}`;
+          card.append(titleEl, accEl, datesEl);
+          eduListEl.appendChild(card);
+        }
+      }
     }
 
     const expListEl = document.getElementById('af-experience-list');
     if (expListEl) {
       const exps = p.workExperience ?? [];
-      expListEl.innerHTML =
-        exps.length === 0
-          ? '<div class="muted-xs">Edit in Dashboard → Profile & Settings</div>'
-          : exps
-              .map(
-                (e, i) =>
-                  `<div class="mini-card"><strong>Work Experience ${i + 1}: ${escapeHtml(e.jobTitle)} — ${escapeHtml(e.company)}</strong><div class="muted-xs">${escapeHtml(e.location)} · ${escapeHtml(e.startDate)} – ${escapeHtml(e.endDate) || (e.currentlyWorking ? 'Present' : '')}</div>${e.experienceSummary ? `<div class="muted-xs">${escapeHtml(e.experienceSummary)}</div>` : ''}</div>`,
-              )
-              .join('');
+      expListEl.replaceChildren();
+      if (exps.length === 0) {
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className = 'muted-xs';
+        emptyDiv.textContent = 'Edit in Dashboard → Profile';
+        expListEl.appendChild(emptyDiv);
+      } else {
+        for (let i = 0; i < exps.length; i += 1) {
+          const e = exps[i];
+          const card = document.createElement('div');
+          card.className = 'mini-card';
+          const titleEl = document.createElement('strong');
+          titleEl.textContent = `Work Experience ${i + 1}: ${e.jobTitle ?? ''} — ${e.company ?? ''}`;
+          const metaEl = document.createElement('div');
+          metaEl.className = 'muted-xs';
+          metaEl.textContent = `${e.location ?? ''} · ${e.startDate ?? ''} – ${e.endDate || (e.currentlyWorking ? 'Present' : '')}`;
+          card.append(titleEl, metaEl);
+          if (e.experienceSummary) {
+            const sumEl = document.createElement('div');
+            sumEl.className = 'muted-xs';
+            sumEl.textContent = e.experienceSummary;
+            card.appendChild(sumEl);
+          }
+          expListEl.appendChild(card);
+        }
+      }
     }
 
     const local = await chrome.storage.local.get('signupCredentials');
@@ -402,7 +430,8 @@ async function initPopup(): Promise<void> {
     'submissionMode',
     'activeJobId',
   ]);
-  backendUrlInput.value = (stored.backendUrl as string | undefined) || 'https://jobsleft.khanh-bui.com';
+  backendUrlInput.value = (stored.backendUrl as string | undefined) || DEFAULT_BACKEND_URL;
+  backendUrlInput.placeholder = DEFAULT_BACKEND_URL;
   extensionTokenInput.value = (stored.extensionToken as string | undefined) || '';
   const mode: SubmissionMode =
     stored.submissionMode === 'auto' || stored.submissionMode === 'review'

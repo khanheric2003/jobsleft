@@ -13,7 +13,12 @@ import type {
   TabStatusLog,
 } from '../types.js';
 
-const DEFAULT_BACKEND_URL = 'https://jobsleft.khanh-bui.com';
+declare const __JOBSLEFT_DEFAULT_BACKEND_URL__: string | undefined;
+
+const DEFAULT_BACKEND_URL =
+  typeof __JOBSLEFT_DEFAULT_BACKEND_URL__ === 'string' && __JOBSLEFT_DEFAULT_BACKEND_URL__
+    ? __JOBSLEFT_DEFAULT_BACKEND_URL__
+    : 'https://jobsleft.khanh-bui.com';
 const DEFAULT_MODE: SubmissionMode = 'review';
 
 const LOCAL_KEYS = {
