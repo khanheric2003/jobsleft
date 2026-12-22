@@ -44,6 +44,51 @@ function getScoreStroke(score: number): string {
   return '#f59e0b';
 }
 
+const KNOWN_COMPANY_DOMAINS: Record<string, string> = {
+  stripe: 'stripe.com',
+  cloudflare: 'cloudflare.com',
+  databricks: 'databricks.com',
+  figma: 'figma.com',
+  discord: 'discord.com',
+  airbnb: 'airbnb.com',
+  coinbase: 'coinbase.com',
+  anthropic: 'anthropic.com',
+  robinhood: 'robinhood.com',
+  instacart: 'instacart.com',
+  palantir: 'palantir.com',
+  plaid: 'plaid.com',
+  netflix: 'netflix.com',
+  spotify: 'spotify.com',
+  openai: 'openai.com',
+  linear: 'linear.app',
+  ramp: 'ramp.com',
+  notion: 'notion.so',
+  vercel: 'vercel.com',
+  cisco: 'cisco.com',
+  shopify: 'shopify.com',
+  wealthsimple: 'wealthsimple.com',
+  deloitte: 'deloitte.com',
+  elevenlabs: 'elevenlabs.io',
+  mogo: 'mogo.ca',
+  solventum: 'solventum.com',
+  td: 'td.com',
+  atb: 'atb.com',
+  avanade: 'avanade.com',
+};
+
+function resolveCompanyLogoUrl(job: JobPosting): string | null {
+  if (job.companyLogoUrl?.trim()) return job.companyLogoUrl.trim();
+  const cleanName = (job.company || '').trim().toLowerCase();
+  if (!cleanName) return null;
+  const slug = cleanName.replace(/\b(inc|llc|ltd|corp|corporation|co|technologies|labs|ai)\b\.?/g, '').replace(/[^a-z0-9]/g, '');
+  const domain =
+    KNOWN_COMPANY_DOMAINS[slug] ||
+    Object.entries(KNOWN_COMPANY_DOMAINS).find(([k]) => cleanName.includes(k))?.[1] ||
+    (slug.length >= 2 ? `${slug}.com` : null);
+  if (!domain) return null;
+  return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+}
+
 export const JobsView: React.FC<JobsViewProps> = ({
   jobs,
   applicationsByJobId,
@@ -64,6 +109,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [discovering, setDiscovering] = useState(false);
   const [discoveringLive, setDiscoveringLive] = useState(false);
   const [clearingRecommended, setClearingRecommended] = useState(false);
+  const [failedLogoIds, setFailedLogoIds] = useState<Record<string, boolean>>({});
   const [liveQuery, setLiveQuery] = useState('software engineer');
   const [liveLocation, setLiveLocation] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -410,27 +456,6 @@ export const JobsView: React.FC<JobsViewProps> = ({
           <option value={70}>70%+ Good Match</option>
           <option value={80}>80%+ Strong Match</option>
         </select>
-
-        {feedTab === 'recommended' && recommendedCount > 0 && (
-          <button
-            type="button"
-            className="btn btn-sm"
-            onClick={() => void handleClearRecommendedJobs()}
-            disabled={clearingRecommended}
-            data-testid="clear-recommended-btn"
-            style={{
-              marginLeft: 'auto',
-              background: '#ecfdf5',
-              color: '#065f46',
-              border: '1px solid #a7f3d0',
-              borderRadius: 999,
-              fontWeight: 700,
-              padding: '7px 14px',
-            }}
-          >
-            {clearingRecommended ? 'Clearing...' : `Clear Recommended (${recommendedCount})`}
-          </button>
-        )}
       </div>
 
       {/* Site Source Tag Filter Pills */}
@@ -456,6 +481,27 @@ export const JobsView: React.FC<JobsViewProps> = ({
             <span className="site-tag-count">{sourceCounts[tag.id] ?? 0}</span>
           </button>
         ))}
+
+        {feedTab === 'recommended' && recommendedCount > 0 && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void handleClearRecommendedJobs()}
+            disabled={clearingRecommended}
+            data-testid="clear-recommended-btn"
+            style={{
+              marginLeft: 'auto',
+              background: '#ecfdf5',
+              color: '#065f46',
+              border: '1px solid #a7f3d0',
+              borderRadius: 999,
+              fontWeight: 700,
+              padding: '6px 14px',
+            }}
+          >
+            {clearingRecommended ? 'Clearing...' : `Clear Recommended (${recommendedCount})`}
+          </button>
+        )}
       </div>
 
       {error && (
@@ -492,6 +538,8 @@ export const JobsView: React.FC<JobsViewProps> = ({
               const circumference = 2 * Math.PI * radius;
               const dashOffset = circumference - (job.match.score / 100) * circumference;
 
+              const logoUrl = !failedLogoIds[job.id] ? resolveCompanyLogoUrl(job) : null;
+
               return (
                 <article
                   key={job.id}
@@ -500,11 +548,14 @@ export const JobsView: React.FC<JobsViewProps> = ({
                 >
                   <div className="job-card-left">
                     <div className="job-card-top">
-                      {job.companyLogoUrl ? (
+                      {logoUrl ? (
                         <img
-                          src={job.companyLogoUrl}
+                          src={logoUrl}
                           alt={job.company}
                           className="company-avatar-img"
+                          onError={() =>
+                            setFailedLogoIds((prev) => (prev[job.id] ? prev : { ...prev, [job.id]: true }))
+                          }
                         />
                       ) : (
                         <div className="company-avatar">{initials}</div>
