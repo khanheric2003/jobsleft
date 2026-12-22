@@ -9,7 +9,7 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const SRC_EXT_DIR = path.join(ROOT_DIR, 'src', 'extension');
 const DIST_EXT_DIR = path.join(ROOT_DIR, 'dist', 'extension');
-const DIST_FIREFOX_DIR = path.join(ROOT_DIR, 'dist', 'extension-firefox');
+const LEGACY_FIREFOX_DIR = path.join(ROOT_DIR, 'dist', 'extension-firefox');
 
 // CRC32 table for valid PNG chunk generation
 const CRC_TABLE = (() => {
@@ -124,61 +124,7 @@ function ensureIcons() {
   }
 }
 
-async function buildExtension() {
-  fs.rmSync(DIST_EXT_DIR, { recursive: true, force: true });
-  fs.mkdirSync(DIST_EXT_DIR, { recursive: true });
-
-  ensureIcons();
-
-  // Copy static assets
-  const staticCopies = [
-    ['manifest.json', 'manifest.json'],
-    ['popup/popup.html', 'popup.html'],
-    ['popup/popup.css', 'popup.css'],
-  ];
-
-  for (const [fromRel, toRel] of staticCopies) {
-    fs.copyFileSync(path.join(SRC_EXT_DIR, fromRel), path.join(DIST_EXT_DIR, toRel));
-  }
-
-  const sharedOptions = {
-    bundle: true,
-    platform: 'browser',
-    target: ['chrome120', 'firefox109'],
-    sourcemap: true,
-    logLevel: 'info',
-  };
-
-  await Promise.all([
-    esbuild.build({
-      ...sharedOptions,
-      entryPoints: [path.join(SRC_EXT_DIR, 'background', 'service-worker.ts')],
-      outfile: path.join(DIST_EXT_DIR, 'background.js'),
-      format: 'esm',
-    }),
-    esbuild.build({
-      ...sharedOptions,
-      entryPoints: [path.join(SRC_EXT_DIR, 'content', 'index.ts')],
-      outfile: path.join(DIST_EXT_DIR, 'content.js'),
-      format: 'iife',
-    }),
-    esbuild.build({
-      ...sharedOptions,
-      entryPoints: [path.join(SRC_EXT_DIR, 'popup', 'popup.ts')],
-      outfile: path.join(DIST_EXT_DIR, 'popup.js'),
-      format: 'iife',
-    }),
-  ]);
-
-  console.log(`Built Chrome/Edge MV3 extension to ${DIST_EXT_DIR}`);
-
-  // Build Firefox MV3 output (dist/extension-firefox) with Firefox-compatible manifest.json
-  fs.rmSync(DIST_FIREFOX_DIR, { recursive: true, force: true });
-  fs.cpSync(DIST_EXT_DIR, DIST_FIREFOX_DIR, { recursive: true });
-
-  const chromeManifest = JSON.parse(
-    fs.readFileSync(path.join(SRC_EXT_DIR, 'manifest.json'), 'utf8'),
-  );
+function createFirefoxManifest(chromeManifest) {
   const firefoxManifest = {
     ...chromeManifest,
     permissions: (chromeManifest.permissions ?? []).filter((p) => p !== 'sidePanel'),
@@ -199,19 +145,124 @@ async function buildExtension() {
     browser_specific_settings: {
       gecko: {
         id: 'jobsleft@khanh-bui.com',
-        strict_min_version: '109.0',
+        strict_min_version: '140.0',
+        data_collection_permissions: {
+          required: ['personallyIdentifyingInfo', 'authenticationInfo', 'websiteContent'],
+        },
+      },
+      gecko_android: {
+        strict_min_version: '140.0',
       },
     },
   };
   delete firefoxManifest.side_panel;
+  return firefoxManifest;
+}
 
+async function buildVariant({ outChromiumDir, outFirefoxDir, defaultBackendUrl, chromeManifest }) {
+  fs.rmSync(outChromiumDir, { recursive: true, force: true });
+  fs.mkdirSync(outChromiumDir, { recursive: true });
+
+  // Copy icons and static assets
+  const srcIconsDir = path.join(SRC_EXT_DIR, 'icons');
+  const distIconsDir = path.join(outChromiumDir, 'icons');
+  fs.mkdirSync(distIconsDir, { recursive: true });
+  for (const size of [16, 48, 128]) {
+    const filename = `icon${size}.png`;
+    fs.copyFileSync(path.join(srcIconsDir, filename), path.join(distIconsDir, filename));
+  }
+
+  for (const [fromRel, toRel] of [
+    ['manifest.json', 'manifest.json'],
+    ['popup/popup.html', 'popup.html'],
+    ['popup/popup.css', 'popup.css'],
+  ]) {
+    fs.copyFileSync(path.join(SRC_EXT_DIR, fromRel), path.join(outChromiumDir, toRel));
+  }
+
+  const sharedOptions = {
+    bundle: true,
+    platform: 'browser',
+    target: ['chrome120', 'firefox109'],
+    sourcemap: true,
+    logLevel: 'warning',
+    define: {
+      __JOBSLEFT_DEFAULT_BACKEND_URL__: JSON.stringify(defaultBackendUrl),
+    },
+  };
+
+  await Promise.all([
+    esbuild.build({
+      ...sharedOptions,
+      entryPoints: [path.join(SRC_EXT_DIR, 'background', 'service-worker.ts')],
+      outfile: path.join(outChromiumDir, 'background.js'),
+      format: 'esm',
+    }),
+    esbuild.build({
+      ...sharedOptions,
+      entryPoints: [path.join(SRC_EXT_DIR, 'content', 'index.ts')],
+      outfile: path.join(outChromiumDir, 'content.js'),
+      format: 'iife',
+    }),
+    esbuild.build({
+      ...sharedOptions,
+      entryPoints: [path.join(SRC_EXT_DIR, 'popup', 'popup.ts')],
+      outfile: path.join(outChromiumDir, 'popup.js'),
+      format: 'iife',
+    }),
+  ]);
+
+  fs.rmSync(outFirefoxDir, { recursive: true, force: true });
+  fs.cpSync(outChromiumDir, outFirefoxDir, { recursive: true });
+  const firefoxManifest = createFirefoxManifest(chromeManifest);
   fs.writeFileSync(
-    path.join(DIST_FIREFOX_DIR, 'manifest.json'),
+    path.join(outFirefoxDir, 'manifest.json'),
     `${JSON.stringify(firefoxManifest, null, 2)}\n`,
     'utf8',
   );
+}
 
-  console.log(`Built Firefox MV3 extension to ${DIST_FIREFOX_DIR}`);
+async function buildExtension() {
+  // Remove legacy dist/extension-firefox folder if present
+  fs.rmSync(LEGACY_FIREFOX_DIR, { recursive: true, force: true });
+  fs.rmSync(DIST_EXT_DIR, { recursive: true, force: true });
+  fs.mkdirSync(DIST_EXT_DIR, { recursive: true });
+
+  ensureIcons();
+
+  const chromeManifest = JSON.parse(
+    fs.readFileSync(path.join(SRC_EXT_DIR, 'manifest.json'), 'utf8'),
+  );
+  const version = chromeManifest.version || '0.1.0';
+  const versionRoot = path.join(ROOT_DIR, 'dist', 'extensions', `v${version}`);
+
+  const variants = [
+    { name: 'public', defaultBackendUrl: 'https://jobsleft.khanh-bui.com' },
+    { name: 'local', defaultBackendUrl: 'http://127.0.0.1:4311' },
+  ];
+
+  for (const variant of variants) {
+    const variantRoot = path.join(versionRoot, variant.name);
+    const chromeDir = path.join(variantRoot, 'chrome');
+    const edgeDir = path.join(variantRoot, 'edge');
+    const firefoxDir = path.join(variantRoot, 'firefox');
+
+    await buildVariant({
+      outChromiumDir: chromeDir,
+      outFirefoxDir: firefoxDir,
+      defaultBackendUrl: variant.defaultBackendUrl,
+      chromeManifest,
+    });
+
+    fs.rmSync(edgeDir, { recursive: true, force: true });
+    fs.cpSync(chromeDir, edgeDir, { recursive: true });
+  }
+
+  // Keep dist/extension synced with the public Chrome build for E2E tests and quick Load Unpacked
+  fs.rmSync(DIST_EXT_DIR, { recursive: true, force: true });
+  fs.cpSync(path.join(versionRoot, 'public', 'chrome'), DIST_EXT_DIR, { recursive: true });
+
+  console.log(`Built public & local extensions (Chrome, Edge, Firefox) in ${versionRoot}`);
 }
 
 buildExtension().catch((err) => {
