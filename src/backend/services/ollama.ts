@@ -472,18 +472,38 @@ function buildOllamaMessages(
   });
   const groundingBlock = buildGroundingPromptBlock(inventory, strictness);
 
+  const sectionSpecificRules =
+    targetSection === 'summary'
+      ? [
+          'SUMMARY RULES (3-Sentence Anchored Blueprint, 80-105 words max, <= 620 chars):',
+          '- Sentence 1: Keep the candidate\'s grounded base title from their resume (NEVER invent a mismatched role title, "specialist", "expert", "guru", or JD years like "0-2 years experience"). Weave 2-3 truthful focus pillars from their real background that align with the JD.',
+          '- Sentence 2: Highlight the 2 strongest verified quantified achievements from candidateRealHighlights that best fit this JD (use exact numbers from their resume — e.g. conversion lift, configuration time reduction, or ETL throughput gain).',
+          '- Sentence 3: Name the exact overlapping real tools/skills from the candidate\'s resume that match the JD, plus their strongest research/competition proof point if relevant.',
+          '- NEVER copy unverified JD responsibilities or industry outcomes as if the candidate already did them.',
+        ].join('\n')
+      : targetSection === 'experience' || targetSection === 'projects'
+        ? [
+            `SURGICAL ${targetSection.toUpperCase()} MICRO-EDIT RULES:`,
+            targetSection === 'experience'
+              ? '- Edit ONLY the 3-5 most relevant bullets across the returned entries; leave all other bullets 100% VERBATIM.'
+              : '- Edit ONLY the 1-2 most relevant bullets across projects; leave unrelated projects 100% VERBATIM.',
+            '- For every edited bullet, preserve 85-95% of the original wording, all exact metrics, all company/project names, dates, URLs, and exact bullet count.',
+            '- Only make light, truthful JD terminology substitutions where the candidate already did that work (e.g. "streaming pipeline" -> "streaming data pipeline", "machine learning models" -> "predictive models").',
+            '- Keep every edited bullet within ±10% of its original character length so the resume stays cleanly on 1 page.',
+            '- NEVER mention the target job title or target company inside a past role/project, NEVER add or remove bullets, and NEVER invent unverified tools, cloud providers, or metrics.',
+          ].join('\n')
+        : targetSection === 'skills'
+          ? 'SKILLS RULES: Apply the user\'s exact instruction directly to the skills string array (for example: splitting "C/C++" into "C" and "C++/Cpp", renaming, adding, or removing specific skills) while keeping all other existing skills intact.'
+          : targetSection === 'certifications'
+            ? 'CERTIFICATIONS & PUBLICATIONS RULES: Apply the user\'s exact instruction directly to the certifications/publications string array while keeping all other truthful entries intact. NEVER invent new certifications or publications.'
+            : 'Keep edits concise and strictly faithful to the candidate\'s existing resume.';
+
   const systemPrompt = [
     'You are an expert technical resume editor.',
     'Return ONLY a single valid JSON object with keys: "targetSection", "rationale", "previewText", "proposedValue".',
     `targetSection MUST be "${targetSection}".`,
     schemaInstructionBySection[targetSection],
-    targetSection === 'summary'
-      ? 'SUMMARY RULES: Keep it concise (strictly 3 lines max, ~55-75 words). Use a grounded, modest role title matching the candidate\'s real background and target job title (e.g., "Full-stack software engineer and applied ML researcher" — NEVER "specialist", "expert", "guru", "seasoned", or JD experience ranges like "0-2 years experience"). Review ALL real experiences, projects, and research in candidateRealHighlights and weave in EVERY achievement, metric, and technical strength that relates to the target job title and job description, worded so it favors the candidate\'s fit for this role. NEVER copy JD responsibilities or unverified industry outcomes (like "improve lending decisions") as if the candidate already did them.'
-      : targetSection === 'skills'
-        ? 'SKILLS RULES: Apply the user\'s exact instruction directly to the skills string array (for example: splitting "C/C++" into "C" and "C++/Cpp", renaming, adding, or removing specific skills) while keeping all other existing skills intact.'
-        : targetSection === 'certifications'
-          ? 'CERTIFICATIONS & PUBLICATIONS RULES: Apply the user\'s exact instruction directly to the certifications/publications string array while keeping all other truthful entries intact. NEVER invent new certifications or publications.'
-          : 'When editing summary, keep it concise and strictly at most 3 lines (55-75 words max) to preserve a crisp 1-page resume.',
+    sectionSpecificRules,
     'Do not fabricate degrees, employers, certifications, clouds, tools, or unrelated claims; tailor existing content cleanly to the target job.',
     groundingBlock,
   ].join('\n');

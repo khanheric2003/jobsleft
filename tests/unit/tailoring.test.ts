@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { groupSkillsByCategory } from '../../src/shared/constants.js';
 import type { ResumeSectionKey, TailoredResume } from '../../src/shared/types.js';
 import { type MockOllamaServer, startMockOllama } from '../helpers/mock-ollama.js';
 import { type TestServerHandle, startTestServer } from '../helpers/test-server.js';
@@ -189,5 +190,30 @@ describe('resume tailoring & ollama fallback', () => {
     expect(offlineBody.fallbackUsed).toBe(true);
     expect(offlineBody.warning).toBeTruthy();
     expect(typeof offlineBody.suggestion.proposedValue).toBe('string');
+  });
+
+  it('groups appended JD skills cleanly into Data Engineering, Core Concepts, and Methodologies without dropping originals', () => {
+    const groups = groupSkillsByCategory([
+      'Python',
+      'TypeScript',
+      'React',
+      'PostgreSQL',
+      'Data Pipelines',
+      'Data Modeling',
+      'System Design',
+      'Data Structures',
+      'Agile/Scrum',
+      'Software Development Life Cycle (SDLC)',
+    ]);
+    const byLabel = new Map(groups.map((g) => [g.label, g.items]));
+    expect(byLabel.get('Languages')).toEqual(['Python', 'TypeScript']);
+    expect(byLabel.get('Frontend')).toEqual(['React']);
+    expect(byLabel.get('Databases')).toEqual(['PostgreSQL']);
+    expect(byLabel.get('Data Engineering')).toEqual(['Data Pipelines', 'Data Modeling']);
+    expect(byLabel.get('Core Concepts')).toEqual(['System Design', 'Data Structures']);
+    expect(byLabel.get('Methodologies')).toEqual([
+      'Agile/Scrum',
+      'Software Development Life Cycle (SDLC)',
+    ]);
   });
 });

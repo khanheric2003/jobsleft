@@ -257,11 +257,23 @@ export const SKILL_CATEGORY_RULES: SkillCategoryRule[] = [
   },
   {
     label: 'Databases',
-    re: /\b(neo4j|redis|postgres|postgresql|mysql|mariadb|mongodb|sqlite|oracle|sql server|mssql|dynamodb|cassandra|clickhouse|chromadb|snowflake|bigquery|redshift|elasticsearch|opensearch|pinecone|weaviate|qdrant|milvus|firestore|etl|elt|dbt|airflow|spark|hadoop|databricks|data warehousing|data modeling|data pipelines?|large dataset management|database|databases|rdbms|graph databases?)\b/i,
+    re: /\b(neo4j|redis|postgres|postgresql|mysql|mariadb|mongodb|sqlite|oracle|sql server|mssql|dynamodb|cassandra|clickhouse|chromadb|snowflake|bigquery|redshift|elasticsearch|opensearch|pinecone|weaviate|qdrant|milvus|firestore|dax|large dataset management|database|databases|rdbms|graph databases?)\b/i,
   },
   {
     label: 'DevOps & AI/ML',
-    re: /\b(ci\/cd|devops|linux|unix|posix|testing|unit testing|integration testing|tdd|test-driven development|pytest|jest|vitest|playwright|cypress|qa|quality assurance|langchain|langgraph|llamaindex|numpy|pandas|scipy|pytorch|tensorflow|keras|scikit-learn|scikit|xgboost|lightgbm|hugging face|openai|ollama|machine learning|deep learning|reinforcement learning|applied machine learning|ai|ai algorithms|nlp|natural language processing|llm|llms|rag|computer vision|time series|time-series|statistics|statistical methods|hypothesis testing|experiment design|scientific metrics analysis|metric definition|supervised learning|regression|predictive modeling|forecasting|model evaluation|feature engineering|data analysis|data science|a\/b testing|mlops|mlflow|cuda|robotics|robotic manipulators|agile|scrum|code reviews?|system design|software design|software development|distributed systems|scalability|performance optimization|algorithms|data structures|networking|tcp\/ip|copilot|github copilot|google antigravity|scripting|automation)\b/i,
+    re: /\b(ci\/cd|devops|linux|unix|posix|testing|unit testing|integration testing|tdd|test-driven development|pytest|jest|vitest|playwright|cypress|qa|quality assurance|langchain|langgraph|llamaindex|numpy|pandas|scipy|pytorch|tensorflow|keras|scikit-learn|scikit|xgboost|lightgbm|hugging face|openai|ollama|machine learning|deep learning|reinforcement learning|applied machine learning|ai|ai algorithms|nlp|natural language processing|llm|llms|rag|computer vision|time series|time-series|statistics|statistical methods|hypothesis testing|experiment design|scientific metrics analysis|metric definition|supervised learning|regression|predictive modeling|forecasting|model evaluation|feature engineering|data analysis|data science|a\/b testing|mlops|mlflow|cuda|robotics|robotic manipulators|performance optimization|networking|tcp\/ip|copilot|github copilot|google antigravity|scripting|automation)\b/i,
+  },
+  {
+    label: 'Data Engineering',
+    re: /\b(data engineering|data processing|data pipelines?|data modeling|data integration|data warehousing|etl|elt|dbt|airflow|apache airflow|spark|apache spark|hadoop|databricks)\b/i,
+  },
+  {
+    label: 'Core Concepts',
+    re: /\b(data structures|object-oriented programming|oop|system design|software design patterns?|design patterns?|algorithms|distributed systems|scalability|api development|api security|software design)\b/i,
+  },
+  {
+    label: 'Methodologies',
+    re: /\b(agile|agile\/scrum|scrum|kanban|sdlc|software development life cycle(?:\s*\(sdlc\))?|code reviews?|ai-generated code review|software development)\b/i,
   },
 ];
 

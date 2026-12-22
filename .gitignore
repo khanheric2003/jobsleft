@@ -29,6 +29,7 @@ deploy/
 # Personal resumes, exports & local UI samples
 resumes/
 sample-resume/
+samples/
 ui-sample/
 *.pdf
 *.docx
@@ -52,3 +53,6 @@ Thumbs.db
 # Explicitly keep example and test fixtures
 !.env.example
 !fixtures/test.env
+
+# Test sample
+samples/

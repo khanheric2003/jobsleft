@@ -688,7 +688,7 @@ export function createResumesRouter({
           apiKey: llmRuntime.apiKey,
           commercialPreset: llmRuntime.commercialPreset,
           targetSection: 'summary',
-          instruction: `${combinedGuidance}Rewrite the summary for "${job.title}" at ${job.company} using an evidence-anchored, modest tone. Use a grounded role title matching the candidate's real background and the target job title (e.g., "Full-stack software engineer and applied ML researcher" — NEVER "specialist", "expert", or "0-2 years experience"). Pull in ALL real achievements, projects, work experiences, and research results from candidateRealHighlights that relate to the job title and job description, wording them naturally to favor the candidate's fit for this role (do NOT copy unverified JD industry outcomes). Keep it crisp and punchy (strictly 3 lines max, ~55-75 words).`,
+          instruction: `${combinedGuidance}Rewrite the summary for "${job.title}" at ${job.company} using EXACTLY 3 sentences (80-105 words, <= 620 chars): (1) Keep the candidate's grounded base title and align 2-3 real focus pillars to the JD (NEVER invent "specialist", "expert", or JD years). (2) Cite the 2 strongest verified quantified achievements from candidateRealHighlights most relevant to this JD using exact resume metrics. (3) Name the exact overlapping real tools/skills from the resume that match the JD plus their strongest research/competition proof point.`,
           sections: workingSections,
           groundTruthSections: beforeSections,
           strictness,
@@ -728,7 +728,7 @@ export function createResumesRouter({
           apiKey: llmRuntime.apiKey,
           commercialPreset: llmRuntime.commercialPreset,
           targetSection: 'experience',
-          instruction: `${combinedGuidance}Enhance the work experience bullet points for ${job.title} at ${job.company}. You MUST return ALL ${targetCount} experience entries in the exact same order. Preserve all companies, roles, dates, URLs, and truthful metrics while strengthening action verbs and role alignment.`,
+          instruction: `${combinedGuidance}Apply SURGICAL micro-edits to work experience bullets for ${job.title} at ${job.company}. Return ALL ${targetCount} entries in the exact same order with the exact same bullet count per entry. ${opts.experienceMode === 'quick' ? 'Edit ONLY the 3-5 most relevant bullets and leave all other bullets 100% VERBATIM.' : 'Preserve 85-95% of each bullet\'s wording and exact metrics while making light, truthful JD terminology alignment.'} Keep every edited bullet within ±10% of its original length to preserve 1-page layout. Never mention the target company/job title or invent tools/metrics.`,
           sections: subsetSections,
           groundTruthSections: beforeSections,
           strictness,
@@ -755,10 +755,19 @@ export function createResumesRouter({
             if (!matched || !Array.isArray(matched.bullets) || matched.bullets.length === 0) {
               return orig;
             }
-            const safeBullets = matched.bullets.map((b) => String(b).trim()).filter(Boolean);
-            if (safeBullets.length === 0) return orig;
-            safeBullets.forEach((b, bi) => {
-              if (b !== (orig.bullets[bi] ?? '').trim()) changedBullets += 1;
+            const rawProposed = matched.bullets.map((b) => String(b).trim()).filter(Boolean);
+            if (rawProposed.length !== orig.bullets.length) {
+              // Guard: never allow bullet count drift
+              return orig;
+            }
+            const safeBullets = orig.bullets.map((origB, bi) => {
+              const cand = rawProposed[bi] ?? origB;
+              const maxAllowedLen = Math.max(Math.round(origB.length * 1.18) + 20, origB.length + 30);
+              if (!cand || cand.length > maxAllowedLen) {
+                return origB;
+              }
+              if (cand !== origB.trim()) changedBullets += 1;
+              return cand;
             });
             return {
               ...orig,
@@ -783,7 +792,7 @@ export function createResumesRouter({
           apiKey: llmRuntime.apiKey,
           commercialPreset: llmRuntime.commercialPreset,
           targetSection: 'projects',
-          instruction: `${combinedGuidance}Enhance each project's bullet points individually to highlight technologies and outcomes most relevant to ${job.title} at ${job.company}. CRITICAL RULES: (1) Return ALL ${workingSections.projects.length} projects in the exact same order. (2) Each project's "description" contains newline-separated individual bullet points ("\\n"). Keep the EXACT same number of separate "\\n"-separated bullet lines for every project — NEVER merge two bullets into a single paragraph. (3) Preserve project names, dates, URLs, organizations, and truthful achievements.`,
+          instruction: `${combinedGuidance}Apply SURGICAL micro-edits to ONLY the 1-2 most relevant project bullets for ${job.title} at ${job.company}; leave unrelated projects 100% VERBATIM. CRITICAL RULES: (1) Return ALL ${workingSections.projects.length} projects in the exact same order. (2) Keep the EXACT same number of "\\n"-separated bullet lines for every project and stay within ±10% of each bullet's original character length. (3) Preserve project names, dates, URLs, organizations, and truthful achievements.`,
           sections: workingSections,
           groundTruthSections: beforeSections,
           strictness,
@@ -826,7 +835,16 @@ export function createResumesRouter({
                 return orig;
               }
             }
-            const finalDesc = nextLines.join('\n');
+            if (nextLines.length !== origLines.length) {
+              return orig;
+            }
+            // Length budget guard per project bullet line
+            const boundedLines = origLines.map((origLine, li) => {
+              const cand = nextLines[li] ?? origLine;
+              const maxAllowedLen = Math.max(Math.round(origLine.length * 1.18) + 20, origLine.length + 30);
+              return !cand || cand.length > maxAllowedLen ? origLine : cand;
+            });
+            const finalDesc = boundedLines.join('\n');
             if (finalDesc !== orig.description.trim()) {
               changedProjects += 1;
             }
