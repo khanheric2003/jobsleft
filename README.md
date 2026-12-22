@@ -98,7 +98,7 @@ Open **http://127.0.0.1:4311** in your browser.
 
 1. Run `npm run build:extension` (or click **Download Extension (.zip)** on the landing page and unzip it).
 2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
-3. Click **Load unpacked** and select `dist/extension` (or the unzipped folder).
+3. Click **Load unpacked** and select `dist/extensions/v<version>/local/chrome` (or `edge` / `firefox`, or the unzipped folder).
 4. Click the **JobsLeft** extension icon, confirm the Backend URL is `http://127.0.0.1:4311`, and start importing jobs and autofilling applications.
 
 ---
@@ -139,7 +139,7 @@ docker compose up -d --build
 | `npm start` | Start the built JobsLeft server on `http://127.0.0.1:4311` |
 | `npm run typecheck` | Run TypeScript type-checking across backend, frontend, extension, and tests |
 | `npm run build` | Build backend, frontend, and browser extension |
-| `npm run zip:extension` | Package `dist/extension/` into `dist/jobsleft-extension.zip` |
+| `npm run zip:extension` | Package Chrome, Edge & Firefox zips under `dist/extensions/v<version>/` and `dist/jobsleft-extension.zip` |
 | `npm run backup` | Create a safe SQLite backup in `backups/YYYY-MM-DD/` |
 | `npm run migrate:pg` | Migrate local SQLite data into PostgreSQL (`DATABASE_URL`) |
 | `npm run test:unit` | Run unit tests (Vitest) |

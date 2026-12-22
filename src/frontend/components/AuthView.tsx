@@ -894,7 +894,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               {
                 step: '1',
                 title: 'Pull from GitHub',
-                desc: 'Go to the JobsLeft GitHub repository, download/unzip the latest release (or clone and run npm install && npm run build:extension) to get the dist/extension folder.',
+                desc: 'Click Download Extension (.zip) above and unzip it, or clone the GitHub repository and run npm install && npm run build:extension to generate the browser extension folders under dist/extensions/.',
               },
               {
                 step: '2',
@@ -904,7 +904,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
               {
                 step: '3',
                 title: 'Load Unpacked Extension',
-                desc: 'Click Load unpacked, select the dist/extension folder, and pin the mint-green JobsLeft bird icon to your browser toolbar.',
+                desc: 'Click Load unpacked, select the unzipped extension folder (or dist/extensions/v<version>/public/chrome), and pin the mint-green JobsLeft bird icon to your browser toolbar.',
               },
               {
                 step: '4',
