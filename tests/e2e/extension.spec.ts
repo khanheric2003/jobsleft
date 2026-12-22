@@ -90,7 +90,11 @@ test.describe('Chromium MV3 Extension E2E', () => {
   const jobsByAts: Record<string, JobPosting> = {};
 
   test.beforeAll(async () => {
-    const extensionPath = path.resolve('dist/extension');
+    const manifest = JSON.parse(
+      fs.readFileSync(path.resolve('src/extension/manifest.json'), 'utf8'),
+    ) as { version?: string };
+    const extVersion = manifest.version || '0.1.0';
+    const extensionPath = path.resolve(`dist/extensions/v${extVersion}/local/chrome`);
     if (!fs.existsSync(path.join(extensionPath, 'manifest.json'))) {
       execFileSync('node', ['scripts/build-extension.mjs'], { stdio: 'inherit' });
     }

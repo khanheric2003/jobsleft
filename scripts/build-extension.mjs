@@ -109,18 +109,14 @@ function generatePng(size) {
 
 function ensureIcons() {
   const srcIconsDir = path.join(SRC_EXT_DIR, 'icons');
-  const distIconsDir = path.join(DIST_EXT_DIR, 'icons');
   fs.mkdirSync(srcIconsDir, { recursive: true });
-  fs.mkdirSync(distIconsDir, { recursive: true });
 
   for (const size of [16, 48, 128]) {
     const filename = `icon${size}.png`;
     const srcPath = path.join(srcIconsDir, filename);
-    const distPath = path.join(distIconsDir, filename);
     if (!fs.existsSync(srcPath) || fs.statSync(srcPath).size < 64) {
       fs.writeFileSync(srcPath, generatePng(size));
     }
-    fs.copyFileSync(srcPath, distPath);
   }
 }
 
@@ -223,10 +219,9 @@ async function buildVariant({ outChromiumDir, outFirefoxDir, defaultBackendUrl, 
 }
 
 async function buildExtension() {
-  // Remove legacy dist/extension-firefox folder if present
+  // Remove legacy dist/extension and dist/extension-firefox folders if present
   fs.rmSync(LEGACY_FIREFOX_DIR, { recursive: true, force: true });
   fs.rmSync(DIST_EXT_DIR, { recursive: true, force: true });
-  fs.mkdirSync(DIST_EXT_DIR, { recursive: true });
 
   ensureIcons();
 
@@ -257,10 +252,6 @@ async function buildExtension() {
     fs.rmSync(edgeDir, { recursive: true, force: true });
     fs.cpSync(chromeDir, edgeDir, { recursive: true });
   }
-
-  // Keep dist/extension synced with the public Chrome build for E2E tests and quick Load Unpacked
-  fs.rmSync(DIST_EXT_DIR, { recursive: true, force: true });
-  fs.cpSync(path.join(versionRoot, 'public', 'chrome'), DIST_EXT_DIR, { recursive: true });
 
   console.log(`Built public & local extensions (Chrome, Edge, Firefox) in ${versionRoot}`);
 }
