@@ -60,7 +60,7 @@ function setStatusLog(message: string): void {
 }
 
 function getBackendBaseUrl(): string {
-  return (backendUrlInput.value.trim() || 'http://127.0.0.1:4311').replace(/\/+$/, '');
+  return (backendUrlInput.value.trim() || 'https://jobsleft.khanh-bui.com').replace(/\/+$/, '');
 }
 
 function renderModeButtons(mode: SubmissionMode): void {
@@ -402,7 +402,7 @@ async function initPopup(): Promise<void> {
     'submissionMode',
     'activeJobId',
   ]);
-  backendUrlInput.value = (stored.backendUrl as string | undefined) || 'http://127.0.0.1:4311';
+  backendUrlInput.value = (stored.backendUrl as string | undefined) || 'https://jobsleft.khanh-bui.com';
   extensionTokenInput.value = (stored.extensionToken as string | undefined) || '';
   const mode: SubmissionMode =
     stored.submissionMode === 'auto' || stored.submissionMode === 'review'
@@ -421,11 +421,19 @@ openSidepanelBtn?.addEventListener('click', () => {
     try {
       const win = await chrome.windows.getCurrent();
       const sp = (chrome as unknown as { sidePanel?: { open?: (opts: { windowId: number }) => Promise<void> } }).sidePanel;
+      const firefoxSidebar = (
+        globalThis as unknown as {
+          browser?: { sidebarAction?: { open?: () => Promise<void> } };
+        }
+      ).browser?.sidebarAction;
       if (sp?.open && win.id !== undefined) {
         await sp.open({ windowId: win.id });
         window.close();
+      } else if (firefoxSidebar?.open) {
+        await firefoxSidebar.open();
+        window.close();
       } else {
-        setStatusLog('Right-click the JobsLeft icon and choose "Open side panel".');
+        setStatusLog('Right-click the JobsLeft icon and choose "Open side panel" (or open Sidebar in Firefox).');
       }
     } catch (err) {
       setStatusLog(err instanceof Error ? err.message : 'Unable to open side panel');

@@ -9,6 +9,7 @@ const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 const SRC_EXT_DIR = path.join(ROOT_DIR, 'src', 'extension');
 const DIST_EXT_DIR = path.join(ROOT_DIR, 'dist', 'extension');
+const DIST_FIREFOX_DIR = path.join(ROOT_DIR, 'dist', 'extension-firefox');
 
 // CRC32 table for valid PNG chunk generation
 const CRC_TABLE = (() => {
@@ -143,7 +144,7 @@ async function buildExtension() {
   const sharedOptions = {
     bundle: true,
     platform: 'browser',
-    target: ['chrome120'],
+    target: ['chrome120', 'firefox109'],
     sourcemap: true,
     logLevel: 'info',
   };
@@ -169,7 +170,48 @@ async function buildExtension() {
     }),
   ]);
 
-  console.log(`Built MV3 extension to ${DIST_EXT_DIR}`);
+  console.log(`Built Chrome/Edge MV3 extension to ${DIST_EXT_DIR}`);
+
+  // Build Firefox MV3 output (dist/extension-firefox) with Firefox-compatible manifest.json
+  fs.rmSync(DIST_FIREFOX_DIR, { recursive: true, force: true });
+  fs.cpSync(DIST_EXT_DIR, DIST_FIREFOX_DIR, { recursive: true });
+
+  const chromeManifest = JSON.parse(
+    fs.readFileSync(path.join(SRC_EXT_DIR, 'manifest.json'), 'utf8'),
+  );
+  const firefoxManifest = {
+    ...chromeManifest,
+    permissions: (chromeManifest.permissions ?? []).filter((p) => p !== 'sidePanel'),
+    background: {
+      scripts: ['background.js'],
+      type: 'module',
+    },
+    action: {
+      ...(chromeManifest.action ?? {}),
+      default_title: 'JobsLeft',
+      default_popup: 'popup.html',
+    },
+    sidebar_action: {
+      default_panel: 'popup.html',
+      default_title: 'JobsLeft',
+      default_icon: chromeManifest.icons,
+    },
+    browser_specific_settings: {
+      gecko: {
+        id: 'jobsleft@khanh-bui.com',
+        strict_min_version: '109.0',
+      },
+    },
+  };
+  delete firefoxManifest.side_panel;
+
+  fs.writeFileSync(
+    path.join(DIST_FIREFOX_DIR, 'manifest.json'),
+    `${JSON.stringify(firefoxManifest, null, 2)}\n`,
+    'utf8',
+  );
+
+  console.log(`Built Firefox MV3 extension to ${DIST_FIREFOX_DIR}`);
 }
 
 buildExtension().catch((err) => {

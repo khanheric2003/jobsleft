@@ -13,7 +13,7 @@ import type {
   TabStatusLog,
 } from '../types.js';
 
-const DEFAULT_BACKEND_URL = 'http://127.0.0.1:4311';
+const DEFAULT_BACKEND_URL = 'https://jobsleft.khanh-bui.com';
 const DEFAULT_MODE: SubmissionMode = 'review';
 
 const LOCAL_KEYS = {
