@@ -94,12 +94,20 @@ Open **http://127.0.0.1:4311** in your browser.
 
 ---
 
-## Installing the Browser Extension (Chrome / Edge)
+## Installing the Browser Extension (Chrome / Edge / Firefox)
 
-1. Run `npm run build:extension` (or click **Download Extension (.zip)** on the landing page and unzip it).
-2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
-3. Click **Load unpacked** and select `dist/extensions/v<version>/local/chrome` (or `edge` / `firefox`, or the unzipped folder).
-4. Click the **JobsLeft** extension icon, confirm the Backend URL is `http://127.0.0.1:4311`, and start importing jobs and autofilling applications.
+### Option A — Local Self-Hosted Build *(Pre-configured for `http://127.0.0.1:4311`)*
+1. Run `npm run build:extension` (already included in `npm run build`).
+2. **Chrome / Edge**:
+   - Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
+   - Click **Load unpacked** and select `dist/extensions/v<version>/local/chrome` (or `local/edge`).
+3. **Firefox**:
+   - Open `about:debugging#/runtime/this-firefox` → click **Load Temporary Add-on...** → select `dist/extensions/v<version>/local/firefox/manifest.json`.
+4. Open the **JobsLeft** extension — it defaults directly to `http://127.0.0.1:4311`.
+
+### Option B — Browser Store / Public Extension *(Default: `https://jobsleft.khanh-bui.com`)*
+- If you install JobsLeft from the Chrome Web Store, Microsoft Edge Add-ons, Firefox Add-ons, or the landing page `.zip`, the extension defaults to **`https://jobsleft.khanh-bui.com`**.
+- To connect it to your own local server instead, open the extension side panel, change the Backend URL at the bottom to **`http://127.0.0.1:4311`**, and click **Connect**.
 
 ---
 
