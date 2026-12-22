@@ -103,6 +103,34 @@ export function createJobsRouter(store: JsonStore, config: AppConfig): Router {
   );
 
   router.delete(
+    '/jobs/recommended',
+    asyncHandler(async (_req, res) => {
+      const result = await store.update((draft) => {
+        const before = draft.jobs.length;
+        const removedIds = new Set<string>();
+        draft.jobs = draft.jobs.filter((job) => {
+          const status = draft.applications[job.id]?.status;
+          const isApplied = Boolean(status && status !== 'Saved');
+          if (isApplied) {
+            return true;
+          }
+          removedIds.add(job.id);
+          return false;
+        });
+        for (const id of removedIds) {
+          delete draft.applications[id];
+          delete draft.tailoredResumes[id];
+          if (draft.coverLetters) {
+            delete draft.coverLetters[id];
+          }
+        }
+        return { removedCount: before - draft.jobs.length, jobs: draft.jobs };
+      });
+      res.json({ ok: true, removedCount: result.removedCount, jobs: result.jobs });
+    }),
+  );
+
+  router.delete(
     '/jobs/demo',
     asyncHandler(async (_req, res) => {
       const result = await store.update((draft) => {

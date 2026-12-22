@@ -330,6 +330,10 @@ export const apiClient = {
     return requestJson('/api/jobs', { method: 'DELETE' });
   },
 
+  clearRecommendedJobs(): Promise<{ ok: true; removedCount: number; jobs: JobPosting[] }> {
+    return requestJson('/api/jobs/recommended', { method: 'DELETE' });
+  },
+
   clearDemoJobs(): Promise<{ ok: true; removedCount: number; jobs: JobPosting[] }> {
     return requestJson('/api/jobs/demo', { method: 'DELETE' });
   },

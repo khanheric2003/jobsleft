@@ -63,6 +63,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
 
   const [discovering, setDiscovering] = useState(false);
   const [discoveringLive, setDiscoveringLive] = useState(false);
+  const [clearingRecommended, setClearingRecommended] = useState(false);
   const [liveQuery, setLiveQuery] = useState('software engineer');
   const [liveLocation, setLiveLocation] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -154,19 +155,29 @@ export const JobsView: React.FC<JobsViewProps> = ({
     }
   }
 
-  async function handleResetAllJobs() {
-    if (!window.confirm(`Clear all ${jobs.length} jobs from JobsLeft?`)) {
+  async function handleClearRecommendedJobs() {
+    if (recommendedCount === 0) return;
+    if (
+      !window.confirm(
+        `Clear all ${recommendedCount} unapplied job${recommendedCount === 1 ? '' : 's'} from Recommended? Your Applied jobs and their tailored resumes will be kept.`,
+      )
+    ) {
       return;
     }
+    setClearingRecommended(true);
     setError(null);
     setFeedback(null);
     try {
-      await apiClient.clearAllJobs();
-      await onJobsUpdated([]);
+      const res = await apiClient.clearRecommendedJobs();
+      await onJobsUpdated(res.jobs);
       await onApplicationUpdated();
-      setFeedback('Cleared all previous jobs.');
+      setFeedback(
+        `Cleared ${res.removedCount} recommended job${res.removedCount === 1 ? '' : 's'} (all Applied jobs were kept).`,
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to reset jobs');
+      setError(err instanceof Error ? err.message : 'Failed to clear recommended jobs');
+    } finally {
+      setClearingRecommended(false);
     }
   }
 
@@ -399,6 +410,27 @@ export const JobsView: React.FC<JobsViewProps> = ({
           <option value={70}>70%+ Good Match</option>
           <option value={80}>80%+ Strong Match</option>
         </select>
+
+        {feedTab === 'recommended' && recommendedCount > 0 && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void handleClearRecommendedJobs()}
+            disabled={clearingRecommended}
+            data-testid="clear-recommended-btn"
+            style={{
+              marginLeft: 'auto',
+              background: '#ecfdf5',
+              color: '#065f46',
+              border: '1px solid #a7f3d0',
+              borderRadius: 999,
+              fontWeight: 700,
+              padding: '7px 14px',
+            }}
+          >
+            {clearingRecommended ? 'Clearing...' : `Clear Recommended (${recommendedCount})`}
+          </button>
+        )}
       </div>
 
       {/* Site Source Tag Filter Pills */}
