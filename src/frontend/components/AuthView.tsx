@@ -1049,7 +1049,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
           <a href="/status" style={{ color: '#065f46', fontWeight: 600, textDecoration: 'none' }}>Status &amp; Versions</a>
           <a href="/privacy" style={{ color: '#065f46', fontWeight: 600, textDecoration: 'none' }}>Privacy Policy</a>
           <span>Self-Hosted &amp; Local Ollama</span>
-          <span>Chrome &amp; Edge Extension</span>
+          <span>Chrome, Edge &amp; Firefox Extension</span>
+        </div>
+        <div
+          style={{
+            maxWidth: 1220,
+            margin: '10px auto 0',
+            textAlign: 'center',
+            fontSize: 11.5,
+            color: '#64748b',
+          }}
+        >
+          JobsLeft is an independent open-source portfolio project and is not affiliated with or
+          endorsed by Jobright.
         </div>
       </footer>
     </div>

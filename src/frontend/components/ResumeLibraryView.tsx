@@ -274,34 +274,57 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
 
       {showAddForm && (
         <form onSubmit={(e) => void handleAddResume(e)} className="subcard stack-sm" style={{ marginBottom: 16 }}>
-          <div className="form-grid">
-            <label className="field">
-              <span>Resume Name</span>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 12,
+              alignItems: 'end',
+            }}
+          >
+            <label className="field" style={{ margin: 0 }}>
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Resume Name
+              </span>
               <input
                 type="text"
                 placeholder="e.g. Financial_Analyst_Resume_2026"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
+                style={{ width: '100%', height: 38 }}
               />
             </label>
-            <label className="field">
-              <span>Target Job Titles</span>
+            <label className="field" style={{ margin: 0 }}>
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Target Job Titles
+              </span>
               <input
                 type="text"
-                placeholder="e.g. Financial Analyst, Business Analyst, Software Engineer"
+                placeholder="e.g. Financial Analyst, Business Analyst"
                 value={newTargets}
                 onChange={(e) => setNewTargets(e.target.value)}
+                style={{ width: '100%', height: 38 }}
               />
             </label>
-            <label className="field">
-              <span>Upload From Computer (.pdf, .txt, .md, .docx)</span>
-              <input type="file" accept=".pdf,.txt,.md,.json,.docx" onChange={(e) => void handleFileInput(e)} />
+            <label className="field" style={{ margin: 0 }}>
+              <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                Upload File (.pdf, .docx, .txt, .md)
+              </span>
+              <input
+                type="file"
+                accept=".pdf,.txt,.md,.json,.docx"
+                onChange={(e) => void handleFileInput(e)}
+                style={{ width: '100%', height: 38, padding: '6px 10px', lineHeight: '24px' }}
+              />
             </label>
             {projectFiles.length > 0 && (
-              <label className="field">
-                <span>Or Import From Project Folder (sample-resume / resumes)</span>
+              <label className="field" style={{ margin: 0 }}>
+                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  Import From Project Folder
+                </span>
                 <select
                   value={selectedProjectFile}
+                  style={{ width: '100%', height: 38 }}
                   onChange={(e) => {
                     setSelectedProjectFile(e.target.value);
                     if (e.target.value && !newName.trim()) {

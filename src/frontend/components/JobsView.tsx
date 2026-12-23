@@ -39,10 +39,11 @@ function getMatchTier(score: number): string {
   return 'STRETCH';
 }
 
-function getScoreStroke(score: number): string {
-  if (score >= 75) return '#00e599';
-  if (score >= 50) return '#38bdf8';
-  return '#f59e0b';
+function getScoreColors(score: number): { bar: string; pillBg: string; pillColor: string } {
+  if (score >= 80) return { bar: '#00cc88', pillBg: '#e6fbf3', pillColor: '#065f46' };
+  if (score >= 60) return { bar: '#0284c7', pillBg: '#e0f2fe', pillColor: '#075985' };
+  if (score >= 40) return { bar: '#d97706', pillBg: '#fef3c7', pillColor: '#92400e' };
+  return { bar: '#64748b', pillBg: '#f1f5f9', pillColor: '#475569' };
 }
 
 const KNOWN_COMPANY_DOMAINS: Record<string, string> = {
@@ -545,9 +546,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
               const applyHref = resolveJobApplyUrl(job, window.location.origin);
               const isDemo = isSampleFixtureJob(job);
               const initials = job.company.slice(0, 2).toUpperCase();
-              const radius = 28;
-              const circumference = 2 * Math.PI * radius;
-              const dashOffset = circumference - (job.match.score / 100) * circumference;
+              const scoreColors = getScoreColors(job.match.score);
 
               const logoUrl = !failedLogoIds[job.id] ? resolveCompanyLogoUrl(job) : null;
 
@@ -595,6 +594,40 @@ export const JobsView: React.FC<JobsViewProps> = ({
                           {job.title}
                         </button>
                         <div className="job-company-line">{job.company}</div>
+                      </div>
+
+                      {/* Compact Top-Right Match Score Pill + Horizontal Progress Bar */}
+                      <div
+                        className="match-score-compact"
+                        onClick={() => onNavigateJobDetail(job.id, 'overview')}
+                        role="button"
+                        tabIndex={0}
+                        title="Click for full match breakdown"
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') onNavigateJobDetail(job.id, 'overview');
+                        }}
+                      >
+                        <div className="match-score-compact-top">
+                          <span className="match-score-pct">{job.match.score}%</span>
+                          <span
+                            className="match-score-tier-pill"
+                            style={{
+                              background: scoreColors.pillBg,
+                              color: scoreColors.pillColor,
+                            }}
+                          >
+                            {getMatchTier(job.match.score)}
+                          </span>
+                        </div>
+                        <div className="match-score-bar-track">
+                          <div
+                            className="match-score-bar-fill"
+                            style={{
+                              width: `${Math.min(100, Math.max(0, job.match.score))}%`,
+                              background: scoreColors.bar,
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
 
@@ -738,52 +771,6 @@ export const JobsView: React.FC<JobsViewProps> = ({
                         </a>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Dark Teal Match Score Card (matching ui-sample/homescreen.png) */}
-                  <div
-                    className="match-score-card"
-                    onClick={() => onNavigateJobDetail(job.id, 'overview')}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') onNavigateJobDetail(job.id, 'overview');
-                    }}
-                  >
-                    <svg className="match-ring" width="76" height="76" viewBox="0 0 76 76">
-                      <circle
-                        cx="38"
-                        cy="38"
-                        r={radius}
-                        fill="none"
-                        stroke="rgba(255,255,255,0.14)"
-                        strokeWidth="6"
-                      />
-                      <circle
-                        cx="38"
-                        cy="38"
-                        r={radius}
-                        fill="none"
-                        stroke={getScoreStroke(job.match.score)}
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                        strokeDasharray={circumference}
-                        strokeDashoffset={dashOffset}
-                        transform="rotate(-90 38 38)"
-                      />
-                      <text
-                        x="38"
-                        y="43"
-                        textAnchor="middle"
-                        fill="#ffffff"
-                        fontSize="17"
-                        fontWeight="700"
-                      >
-                        {job.match.score}%
-                      </text>
-                    </svg>
-                    <div className="match-tier-label">{getMatchTier(job.match.score)}</div>
-                    <div className="match-sub-hint">Click for details</div>
                   </div>
                 </article>
               );

@@ -15,6 +15,7 @@
     <img src="https://img.shields.io/badge/Chrome%20%2F%20Edge-MV3%20Extension-4285F4?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome/Edge MV3" />
     <img src="https://img.shields.io/badge/License-MIT-00E599?style=flat-square" alt="MIT License" />
   </p>
+  <p><sub><em>JobsLeft is an independent open-source portfolio project and is not affiliated with or endorsed by Jobright.</em></sub></p>
 </div>
 
 ---

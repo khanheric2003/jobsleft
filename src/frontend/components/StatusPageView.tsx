@@ -364,6 +364,11 @@ export const StatusPageView: React.FC<StatusPageViewProps> = ({ onBack }) => {
                 curl {origin}/api/status
               </code>
             </section>
+
+            <p className="muted-sm" style={{ textAlign: 'center', margin: '4px 0 0', fontSize: 12 }}>
+              JobsLeft is an independent open-source portfolio project and is not affiliated with or
+              endorsed by Jobright.
+            </p>
           </>
         ) : null}
       </div>

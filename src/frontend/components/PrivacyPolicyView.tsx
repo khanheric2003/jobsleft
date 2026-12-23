@@ -189,6 +189,10 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               JobsLeft contains zero third-party analytics, ad trackers, or telemetry beacons. We
               never sell, rent, or trade user data, resumes, or browsing activity.
             </p>
+            <p style={{ margin: '10px 0 0', color: '#64748b', fontSize: 13 }}>
+              Disclaimer: JobsLeft is an independent open-source portfolio project and is not
+              affiliated with or endorsed by Jobright.
+            </p>
           </section>
 
           <section>
