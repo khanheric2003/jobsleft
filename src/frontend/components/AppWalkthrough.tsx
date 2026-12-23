@@ -3,13 +3,13 @@ import React, { useEffect, useRef, useState } from 'react';
 export type WalkthroughTabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'profile' | 'settings';
 
 interface WalkthroughStep {
-  id: WalkthroughTabId;
+  id: string;
   tab: WalkthroughTabId;
   targetSelector: string;
   badge: string;
   title: string;
-  description: string;
-  tips: string[];
+  description: React.ReactNode;
+  tips: React.ReactNode[];
 }
 
 const WALKTHROUGH_STEPS: WalkthroughStep[] = [
@@ -91,6 +91,90 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
       'You can replay this guide anytime from the App Guide button in the sidebar.',
     ],
   },
+  {
+    id: 'extension-install',
+    tab: 'settings',
+    targetSelector: '[data-testid="open-status-page-btn"]',
+    badge: 'Browser Extension',
+    title: 'Download & Install the Browser Extension',
+    description: (
+      <>
+        Install the JobsLeft extension for Chrome, Edge, or Firefox to import jobs and autofill
+        applications in one click. First, check store approval status at{' '}
+        <a
+          href="https://jobsleft.khanh-bui.com/status"
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: '#059669', fontWeight: 700, textDecoration: 'underline' }}
+        >
+          jobsleft.khanh-bui.com/status
+        </a>
+        .
+      </>
+    ),
+    tips: [
+      <>
+        <strong>If Approved:</strong> Click the store link on the Status page to install directly
+        from Chrome Web Store, Edge Add-ons, or Firefox Add-ons.
+      </>,
+      <>
+        <strong>If Pending Store Review:</strong> Download the package from{' '}
+        <a
+          href="https://github.com/khanheric2003/jobsleft"
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: '#052e22', fontWeight: 700, textDecoration: 'underline' }}
+        >
+          github.com/khanheric2003/jobsleft
+        </a>{' '}
+        under <code>dist/extensions/v0.1.1/public/</code> (choose <code>chrome</code>,{' '}
+        <code>edge</code>, or <code>firefox</code>).
+      </>,
+      <>
+        <strong>Chrome / Edge manual load:</strong> Open <code>chrome://extensions</code> (or{' '}
+        <code>edge://extensions</code>) → turn on <strong>Developer mode</strong> → click{' '}
+        <strong>Load unpacked</strong> → select the downloaded folder.
+      </>,
+      <>
+        <strong>Firefox manual load:</strong> Open <code>about:debugging#/runtime/this-firefox</code>{' '}
+        → click <strong>Load Temporary Add-on…</strong> → select <code>manifest.json</code>.
+      </>,
+    ],
+  },
+  {
+    id: 'extension-usage',
+    tab: 'jobs',
+    targetSelector: '[data-testid="extension-sync-badge"]',
+    badge: 'Extension Guide',
+    title: 'How to Use the JobsLeft Extension',
+    description:
+      'Once installed, the extension connects automatically to jobsleft.khanh-bui.com using your active web login so your jobs, resumes, and autofill profile stay in sync.',
+    tips: [
+      <>
+        <strong>1. Import jobs:</strong> Visit any job posting on LinkedIn, Indeed, Glassdoor, or a
+        company career page and click <strong>+ Add This Job in One Click</strong> (or{' '}
+        <strong>Import All Jobs From This Page</strong>).
+      </>,
+      <>
+        <strong>2. Tailor resume:</strong> Pick the job in the side panel or dashboard to generate a
+        tailored resume &amp; cover letter.
+      </>,
+      <>
+        <strong>3. Autofill applications:</strong> On an application form, pick{' '}
+        <strong>Review Before Submit</strong> (recommended) and click <strong>Autofill</strong> to
+        fill your Profile &amp; Advanced Autofill answers automatically.
+      </>,
+      <>
+        <strong>Showing Disconnected?</strong> If you are using the web version, change the URL at
+        the bottom of the extension panel from <code>http://127.0.0.1:4311</code> to{' '}
+        <code>https://jobsleft.khanh-bui.com</code> and click <strong>Connect</strong>.
+      </>,
+      <>
+        <strong>Need a refresher?</strong> Click <strong>? App Guide</strong> in the sidebar anytime
+        to replay this walkthrough.
+      </>,
+    ],
+  },
 ];
 
 interface TargetRect {
@@ -166,13 +250,15 @@ export const AppWalkthrough: React.FC<AppWalkthroughProps> = ({ onNavigateTab, o
   }, [onFinish]);
 
   const isNarrow = viewportWidth < 760 || !targetRect;
-  const cardWidth = Math.min(440, viewportWidth - 32);
+  const cardWidth = Math.min(480, viewportWidth - 32);
   const cardLeft = isNarrow
     ? Math.max(16, (viewportWidth - cardWidth) / 2)
     : Math.min(targetRect.left + targetRect.width + 20, viewportWidth - cardWidth - 16);
+  const estimatedMaxHeight = Math.min(540, viewportHeight - 40);
   const cardTop = isNarrow
-    ? Math.max(24, (viewportHeight - 360) / 2)
-    : Math.max(20, Math.min(targetRect.top - 16, viewportHeight - 380));
+    ? Math.max(20, Math.floor((viewportHeight - estimatedMaxHeight) / 2))
+    : Math.max(20, Math.min(targetRect.top - 16, viewportHeight - estimatedMaxHeight - 20));
+  const cardMaxHeight = Math.max(280, viewportHeight - cardTop - 20);
 
   return (
     <div
@@ -223,19 +309,21 @@ export const AppWalkthrough: React.FC<AppWalkthroughProps> = ({ onNavigateTab, o
           top: cardTop,
           left: cardLeft,
           width: cardWidth,
+          maxHeight: cardMaxHeight,
+          overflow: 'hidden',
           background: '#ffffff',
           borderRadius: 18,
           border: '1px solid #e5e7eb',
           boxShadow: '0 24px 60px rgba(15, 23, 42, 0.24)',
-          padding: '22px 24px',
+          padding: '20px 22px',
           display: 'flex',
           flexDirection: 'column',
-          gap: 14,
+          gap: 12,
           transition: 'top 0.22s ease, left 0.22s ease',
         }}
       >
-        {/* Header: Step pill + Skip */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        {/* Header: Step pill + Skip (pinned) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <span
               style={{
@@ -262,39 +350,52 @@ export const AppWalkthrough: React.FC<AppWalkthroughProps> = ({ onNavigateTab, o
           </button>
         </div>
 
-        {/* Title & Description */}
-        <div>
-          <h3 style={{ margin: '0 0 6px', fontSize: 19, fontWeight: 800, color: '#0f172a' }}>
-            {step.title}
-          </h3>
-          <p className="muted-sm" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.55 }}>
-            {step.description}
-          </p>
-        </div>
-
-        {/* Helpful tips box */}
-        <ul
+        {/* Scrollable Middle Body so Back / Next buttons are NEVER covered */}
+        <div
           style={{
-            margin: 0,
-            padding: '10px 14px 10px 28px',
-            background: 'var(--mint-soft)',
-            border: '1px solid rgba(0, 204, 136, 0.3)',
-            borderRadius: 12,
-            color: 'var(--mint-dark)',
-            fontSize: 12.5,
-            lineHeight: 1.5,
+            flex: '1 1 auto',
+            minHeight: 0,
+            overflowY: 'auto',
             display: 'flex',
             flexDirection: 'column',
-            gap: 5,
+            gap: 12,
+            paddingRight: 2,
           }}
         >
-          {step.tips.map((tip) => (
-            <li key={tip}>{tip}</li>
-          ))}
-        </ul>
+          {/* Title & Description */}
+          <div>
+            <h3 style={{ margin: '0 0 6px', fontSize: 18.5, fontWeight: 800, color: '#0f172a' }}>
+              {step.title}
+            </h3>
+            <p className="muted-sm" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5 }}>
+              {step.description}
+            </p>
+          </div>
 
-        {/* Progress dots */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+          {/* Helpful tips box */}
+          <ul
+            style={{
+              margin: 0,
+              padding: '10px 14px 10px 26px',
+              background: 'var(--mint-soft)',
+              border: '1px solid rgba(0, 204, 136, 0.3)',
+              borderRadius: 12,
+              color: 'var(--mint-dark)',
+              fontSize: 12.5,
+              lineHeight: 1.48,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 5,
+            }}
+          >
+            {step.tips.map((tip, idx) => (
+              <li key={`${step.id}-tip-${idx}`}>{tip}</li>
+            ))}
+          </ul>
+        </div>
+
+        {/* Progress dots (pinned) */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, flexShrink: 0 }}>
           {WALKTHROUGH_STEPS.map((s, idx) => (
             <button
               key={s.id}
