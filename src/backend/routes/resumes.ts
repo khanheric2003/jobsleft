@@ -247,7 +247,8 @@ export function createResumesRouter({
 
         const isDefaultPlaceholder =
           draft.profile.email === 'alex.jordan@example.com' ||
-          draft.masterResume.title === 'Alex Jordan — Senior Full-Stack Engineer';
+          /alex jordan/i.test(draft.masterResume.title || '') ||
+          /alex jordan/i.test(draft.profile.fullName || '');
         const isBlankWorkspace =
           draft.masterResume.experience.length === 0 &&
           draft.masterResume.projects.length === 0 &&
@@ -274,7 +275,9 @@ export function createResumesRouter({
           targetJobTitles:
             typeof body.targetJobTitles === 'string' && body.targetJobTitles.trim()
               ? body.targetJobTitles.trim()
-              : 'Software Developer, Software Engineer',
+              : draft.profile.targetRoles?.length
+                ? draft.profile.targetRoles.join(', ')
+                : mergedSections.experience[0]?.role || '',
           isPrimary: shouldBePrimary,
           ...(sourceFilename ? { sourceFilename } : {}),
           sections: mergedSections,

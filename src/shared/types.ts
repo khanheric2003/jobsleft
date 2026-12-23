@@ -75,6 +75,8 @@ export interface UserProfile {
   willingToRelocate: boolean;
   additionalInfo?: string;
   signupEmail?: string;
+  targetRoles?: string[];
+  onboardingCompleted?: boolean;
   customAnswers: Record<string, string>;
   updatedAt: string;
 }

@@ -13,7 +13,7 @@ function buildFallbackCoverLetter(
   tailored?: TailoredResume,
 ): string {
   const name = profile.fullName || `${profile.firstName} ${profile.lastName}`.trim() || 'Applicant';
-  const matched = job.match.matchedSkills.slice(0, 6).join(', ') || 'full-stack software engineering';
+  const matched = job.match.matchedSkills.slice(0, 6).join(', ') || 'relevant domain expertise';
   const summary =
     tailored?.sections.summary ||
     `I bring hands-on experience across ${matched} and a track record of delivering reliable, user-focused software.`;

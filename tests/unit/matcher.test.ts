@@ -6,6 +6,7 @@ import {
 } from '../../src/backend/services/matcher.js';
 import {
   createDefaultMasterResume,
+  getRoleAutofillPresets,
   normalizeSkillToken,
 } from '../../src/shared/constants.js';
 import type { JobPosting } from '../../src/shared/types.js';
@@ -111,5 +112,35 @@ describe('matcher service', () => {
     ]);
 
     expect(ranked.map((j) => j.id)).toEqual(['job_c', 'job_d', 'job_a', 'job_b']);
+  });
+
+  it('extracts cross-industry finance and business skills from job descriptions', () => {
+    const extracted = extractSkillsFromText(
+      'Seeking a Financial Analyst skilled in Financial Modeling, GAAP, Bloomberg, FP&A, and Business Analysis.',
+    );
+    expect(extracted).toContain('financial modeling');
+    expect(extracted).toContain('gaap');
+    expect(extracted).toContain('bloomberg');
+    expect(extracted).toContain('fp&a');
+    expect(extracted).toContain('business analysis');
+  });
+
+  it('returns role-tailored autofill presets for finance vs software vs fallback', () => {
+    const financePresets = getRoleAutofillPresets(['Financial Analyst']);
+    const financeKeys = financePresets.map((p) => p.key);
+    expect(financeKeys).toContain('financial modeling');
+    expect(financeKeys).toContain('excel');
+    expect(financeKeys).not.toContain('azure cli');
+    expect(financeKeys).not.toContain('python');
+
+    const softwarePresets = getRoleAutofillPresets(['Software Engineer']);
+    const softwareKeys = softwarePresets.map((p) => p.key);
+    expect(softwareKeys).toContain('software development');
+    expect(softwareKeys).toContain('python');
+
+    const fallbackPresets = getRoleAutofillPresets([], ['Valuation', 'DCF', 'Capital IQ']);
+    const fallbackKeys = fallbackPresets.map((p) => p.key);
+    expect(fallbackKeys).toContain('valuation');
+    expect(fallbackKeys).toContain('dcf');
   });
 });

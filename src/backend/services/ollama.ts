@@ -346,7 +346,7 @@ export function buildDeterministicFallbackSuggestion(params: {
     case 'summary': {
       // NEVER append synthetic template phrasing or unverified missing skills when Ollama is offline/timed out
       const baseSummary = (sections.summary || '').trim();
-      proposedValue = baseSummary || 'Software Engineer.';
+      proposedValue = baseSummary || 'Results-driven professional.';
       rationale = `Preserved original truthful summary for ${roleContext} (Ollama unavailable or timed out).`;
       break;
     }
@@ -499,7 +499,7 @@ function buildOllamaMessages(
             : 'Keep edits concise and strictly faithful to the candidate\'s existing resume.';
 
   const systemPrompt = [
-    'You are an expert technical resume editor.',
+    'You are an expert ATS resume editor.',
     'Return ONLY a single valid JSON object with keys: "targetSection", "rationale", "previewText", "proposedValue".',
     `targetSection MUST be "${targetSection}".`,
     schemaInstructionBySection[targetSection],

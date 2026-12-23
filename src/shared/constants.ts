@@ -148,6 +148,47 @@ export const CURATED_KEYWORDS: readonly string[] = [
   'microservices',
   'kafka',
   'tailwindcss',
+  // Finance, Accounting & Actuarial
+  'financial modeling',
+  'valuation',
+  'dcf',
+  'fp&a',
+  'gaap',
+  'ifrs',
+  'cfa',
+  'cpa',
+  'bloomberg',
+  'factset',
+  'capital iq',
+  'quickbooks',
+  'sap',
+  'netsuite',
+  'risk management',
+  'portfolio management',
+  'budgeting',
+  'forecasting',
+  'auditing',
+  'accounting',
+  'actuarial',
+  'underwriting',
+  'excel',
+  'vba',
+  'power bi',
+  'tableau',
+  // Business, Consulting, Operations & Marketing
+  'business analysis',
+  'stakeholder management',
+  'project management',
+  'product management',
+  'supply chain',
+  'operations',
+  'consulting',
+  'salesforce',
+  'hubspot',
+  'servicenow',
+  'seo',
+  'google analytics',
+  'digital marketing',
   'html',
   'css',
   'llm',
@@ -275,7 +316,156 @@ export const SKILL_CATEGORY_RULES: SkillCategoryRule[] = [
     label: 'Methodologies',
     re: /\b(agile|agile\/scrum|scrum|kanban|sdlc|software development life cycle(?:\s*\(sdlc\))?|code reviews?|ai-generated code review|software development)\b/i,
   },
+  {
+    label: 'Finance & Accounting',
+    re: /\b(financial modeling|valuation|dcf|discounted cash flow|fp&a|gaap|ifrs|cfa|cpa|bloomberg|factset|capital iq|quickbooks|sap|netsuite|risk management|portfolio management|budgeting|auditing|tax|fixed income|derivatives|equities|m&a|mergers & acquisitions|actuarial|underwriting|accounting|corporate finance|financial analysis|financial reporting|vba)\b/i,
+  },
+  {
+    label: 'Business & Strategy',
+    re: /\b(business analysis|stakeholder management|market research|project management|product management|pmp|six sigma|lean|supply chain|operations|strategy|consulting|crm|salesforce|hubspot|erp|servicenow|kpi reporting|pricing|procurement|vendor management)\b/i,
+  },
+  {
+    label: 'Marketing & Design',
+    re: /\b(seo|sem|google analytics|content strategy|copywriting|brand management|social media|paid media|digital marketing|email marketing|adobe creative suite|photoshop|illustrator|indesign|canva)\b/i,
+  },
 ];
+
+export interface OnboardingRoleGroup {
+  category: string;
+  roles: string[];
+}
+
+export const ONBOARDING_ROLE_OPTIONS: OnboardingRoleGroup[] = [
+  {
+    category: 'Tech & Data',
+    roles: [
+      'Software Engineer',
+      'Full-Stack Developer',
+      'Frontend Developer',
+      'Backend Engineer',
+      'Data Scientist',
+      'Data Engineer',
+      'Data Analyst',
+      'AI / ML Engineer',
+      'DevOps / Cloud Engineer',
+      'Cybersecurity Analyst',
+      'Product Manager',
+    ],
+  },
+  {
+    category: 'Finance & Accounting',
+    roles: [
+      'Financial Analyst',
+      'Investment Banking Analyst',
+      'Actuarial Analyst',
+      'Accountant / CPA',
+      'Risk Analyst',
+      'FP&A Analyst',
+      'Quantitative Analyst',
+      'Audit / Tax Associate',
+    ],
+  },
+  {
+    category: 'Business & Consulting',
+    roles: [
+      'Business Analyst',
+      'Management Consultant',
+      'Digital Solutions Analyst',
+      'Operations Analyst',
+      'Supply Chain Analyst',
+      'Project Manager',
+      'Strategy Analyst',
+    ],
+  },
+  {
+    category: 'Marketing, Design & People',
+    roles: [
+      'Marketing Analyst',
+      'Digital Marketing Specialist',
+      'Product Designer (UX/UI)',
+      'Sales / Account Executive',
+      'Healthcare Analyst',
+      'HR / People Operations',
+    ],
+  },
+];
+
+export interface RoleAutofillPreset {
+  key: string;
+  label: string;
+  placeholder: string;
+}
+
+export function getRoleAutofillPresets(
+  targetRoles?: string[],
+  resumeSkills?: string[],
+): RoleAutofillPreset[] {
+  const joined = (targetRoles ?? []).join(' ').toLowerCase();
+  const presets: RoleAutofillPreset[] = [];
+  const seen = new Set<string>();
+  const add = (key: string, label: string, placeholder: string) => {
+    if (seen.has(key)) return;
+    seen.add(key);
+    presets.push({ key, label, placeholder });
+  };
+
+  const isFinance =
+    /\b(financ|account|cpa|cfa|actuar|bank|audit|tax|fp&a|risk|quant|wealth|treasury|credit|underwrit)/i.test(
+      joined,
+    );
+  const isBusiness =
+    /\b(business|consult|operat|supply chain|project manager|strategy|solution|product manager)/i.test(
+      joined,
+    );
+  const isMarketing =
+    /\b(market|seo|brand|content|design|ux|ui|sales|account executive|growth|hr|people|recruit)/i.test(
+      joined,
+    );
+  const isTech =
+    /\b(software|developer|engineer|data scien|data eng|data analyst|ml|ai\b|devops|cloud|cyber|full-stack|frontend|backend)/i.test(
+      joined,
+    );
+
+  if (isFinance) {
+    add('financial modeling', 'Financial Modeling experience (years, optional)', 'e.g. 3');
+    add('excel', 'Excel / VBA experience (years, optional)', 'e.g. 4');
+    add('accounting', 'Accounting / GAAP / IFRS experience (years, optional)', 'e.g. 2');
+    add('risk analysis', 'Risk / Forecasting / Valuation experience (years, optional)', 'e.g. 2');
+  }
+  if (isBusiness && !isTech) {
+    add('business analysis', 'Business Analysis experience (years, optional)', 'e.g. 3');
+    add('stakeholder management', 'Stakeholder / Client Management experience (years, optional)', 'e.g. 2');
+    add('excel', 'Excel / Power BI / Reporting experience (years, optional)', 'e.g. 3');
+    add('project management', 'Project / Operations Management experience (years, optional)', 'e.g. 2');
+  }
+  if (isMarketing) {
+    add('digital marketing', 'Digital Marketing / SEO / Campaigns experience (years, optional)', 'e.g. 3');
+    add('analytics', 'Marketing / Web Analytics experience (years, optional)', 'e.g. 2');
+    add('crm', 'CRM / Sales Tools (Salesforce, HubSpot) experience (years, optional)', 'e.g. 2');
+  }
+  if (isTech) {
+    add('software development', 'Software Development experience (years, optional)', 'e.g. 3');
+    add('python', 'Python experience (years, optional)', 'e.g. 3');
+    add('sql', 'SQL / Databases experience (years, optional)', 'e.g. 2');
+    add('cloud', 'Cloud / CI/CD experience (years, optional)', 'e.g. 2');
+  }
+
+  // Fallback for general / skipped onboarding: build from user's own top resume skills or neutral prompts
+  if (presets.length === 0) {
+    const topSkills = (resumeSkills ?? []).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+    if (topSkills.length > 0) {
+      for (const skill of topSkills) {
+        add(skill.toLowerCase(), `${skill} experience (years, optional)`, 'e.g. 2');
+      }
+    } else {
+      add('industry experience', 'Relevant Industry experience (years, optional)', 'e.g. 3');
+      add('excel', 'Excel / Data Analysis experience (years, optional)', 'e.g. 3');
+      add('project management', 'Project / Team Leadership experience (years, optional)', 'e.g. 2');
+    }
+  }
+
+  return presets.slice(0, 6);
+}
 
 export function categorizeSkill(skill: string): string {
   const cleaned = skill.trim();

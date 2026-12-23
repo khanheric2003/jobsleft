@@ -47,7 +47,7 @@ function escapeRegex(value: string): string {
 
 const TOKEN_PATTERNS = ALL_KNOWN_ALIASES.map((raw) => ({
   canonical: normalizeSkillToken(raw),
-  regex: new RegExp(`(?:^|[^a-z0-9_+#.])${escapeRegex(raw)}(?:$|[^a-z0-9_+#.])`, 'i'),
+  regex: new RegExp(`(?:^|[^a-z0-9_+#.])${escapeRegex(raw)}(?:$|[^a-z0-9_+#.]|\\.(?:\\s|$))`, 'i'),
 }));
 
 export function extractSkillsFromText(text: string): string[] {

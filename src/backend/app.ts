@@ -90,6 +90,55 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   const initialData = await ownerStore.init();
   const store = storeManager.createScopedStoreProxy() as unknown as JsonStore;
 
+  // In production, strip Alex Jordan demo placeholder data from a brand-new Owner workspace
+  if (
+    process.env.NODE_ENV === 'production' &&
+    Object.keys(config.autofillProfile).length === 0 &&
+    (initialData.profile.email === 'alex.jordan@example.com' ||
+      /alex jordan/i.test(initialData.masterResume.title || ''))
+  ) {
+    await ownerStore.update((draft) => {
+      const now = new Date().toISOString();
+      draft.profile = {
+        ...draft.profile,
+        firstName: '',
+        middleName: '',
+        lastName: '',
+        fullName: '',
+        email: '',
+        phone: '',
+        addressLine1: '',
+        addressLine2: '',
+        location: { city: '', state: '', country: '', postalCode: '' },
+        linkedinUrl: '',
+        githubUrl: '',
+        portfolioUrl: '',
+        currentTitle: '',
+        currentCompany: '',
+        yearsOfExperience: 0,
+        skills: [],
+        workExperience: [],
+        education: [],
+        additionalInfo: '',
+        customAnswers: {},
+        updatedAt: now,
+      };
+      draft.masterResume = {
+        id: draft.masterResume.id || 'master_resume',
+        title: 'Primary Resume',
+        summary: '',
+        skills: [],
+        experience: [],
+        projects: [],
+        education: [],
+        certifications: [],
+        rawText: '',
+        updatedAt: now,
+      };
+      draft.baseResumes = [];
+    });
+  }
+
   // Apply non-empty AUTOFILL_* fields from .env into the owner profile on startup
   if (Object.keys(config.autofillProfile).length > 0) {
     await ownerStore.update((draft) => {

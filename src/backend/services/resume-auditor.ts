@@ -430,7 +430,7 @@ export async function generateAuditIssueAiFix(options: {
         ...job.match.matchedSkills.slice(0, 5),
         ...job.match.missingSkills.slice(0, 5),
       ].join(', ')}.`
-    : 'General high-impact ATS software engineering resume optimization.';
+    : 'General high-impact ATS resume optimization.';
 
   const applyNewText = (rewritten: string): ResumeSections => {
     const clean = rewritten.replace(/^[-•*]\s*/, '').replace(/^["']|["']$/g, '').trim();
@@ -473,7 +473,7 @@ export async function generateAuditIssueAiFix(options: {
     const base = cleanBulletText(issue.currentText || '');
     if (issue.section === 'summary') {
       if (!base) {
-        return `Software Engineer with hands-on experience in ${(sections.skills ?? []).slice(0, 6).join(', ')}, delivering scalable production applications and measurable engineering impact.`;
+        return `Results-driven professional with hands-on experience in ${(sections.skills ?? []).slice(0, 6).join(', ')}, delivering measurable impact across key initiatives.`;
       }
       const sentences = base.split(/(?<=[.!?])\s+/).filter(Boolean);
       return sentences.slice(0, 2).join(' ').slice(0, 340);
