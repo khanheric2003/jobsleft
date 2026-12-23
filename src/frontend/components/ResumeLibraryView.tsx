@@ -3,18 +3,32 @@ import type { BaseResumeRecord } from '../../shared/types.js';
 import { apiClient } from '../api/client.js';
 import { BaseResumeEditor } from './BaseResumeEditor.js';
 
+export type ResumeUploadStage = 'parsing' | 'analyzing';
+
 export interface PendingResumeUpload {
   id: string;
   name: string;
   targetJobTitles: string;
   createdAt: string;
   isPrimary?: boolean;
+  stage: ResumeUploadStage;
+}
+
+export interface BackgroundResumeUploadPayload {
+  name?: string;
+  targetJobTitles?: string;
+  rawText?: string;
+  fileBase64?: string;
+  sourceFilename?: string;
+  projectFilePath?: string;
+  setPrimary?: boolean;
 }
 
 interface ResumeLibraryViewProps {
   onLibraryChanged?: () => Promise<void> | void;
   pendingUploads?: PendingResumeUpload[];
   refreshTrigger?: number;
+  onStartBackgroundUpload?: (payload: BackgroundResumeUploadPayload) => void;
 }
 
 function formatRelativeDate(iso: string): string {
@@ -33,6 +47,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
   onLibraryChanged,
   pendingUploads = [],
   refreshTrigger = 0,
+  onStartBackgroundUpload,
 }) => {
   const [resumes, setResumes] = useState<BaseResumeRecord[]>([]);
   const [localPendingUploads, setLocalPendingUploads] = useState<PendingResumeUpload[]>([]);
@@ -91,15 +106,44 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
 
   async function handleAddResume(e: React.FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError(null);
     setNotice(null);
-    const pendingId = `pending_${Date.now()}`;
     const displayName =
       newName.trim() ||
       uploadedFilename.replace(/\.[^.]+$/, '') ||
       selectedProjectFile.split('/').pop()?.replace(/\.[^.]+$/, '') ||
       'Uploaded Resume';
+
+    const payload: BackgroundResumeUploadPayload = {
+      name: newName.trim() || undefined,
+      targetJobTitles: newTargets.trim() || undefined,
+      rawText: newRawText.trim() || undefined,
+      fileBase64: uploadedFileBase64 || undefined,
+      sourceFilename: uploadedFilename || undefined,
+      projectFilePath: selectedProjectFile || undefined,
+      setPrimary: setPrimaryOnAdd,
+    };
+
+    // Preferred path: run upload/parsing in the background via App.tsx so user can keep navigating
+    if (onStartBackgroundUpload) {
+      setShowAddForm(false);
+      setNewName('');
+      setNewTargets('');
+      setNewRawText('');
+      setSelectedProjectFile('');
+      setUploadedFilename('');
+      setUploadedFileBase64('');
+      setSetPrimaryOnAdd(false);
+      onStartBackgroundUpload(payload);
+      setNotice(
+        `Started parsing "${displayName}" in the background — you can keep browsing while it moves from Parsing → Analyzing → Ready.`,
+      );
+      return;
+    }
+
+    // Fallback path if mounted standalone without App.tsx background handler
+    setBusy(true);
+    const pendingId = `pending_${Date.now()}`;
     setLocalPendingUploads((prev) => [
       {
         id: pendingId,
@@ -107,23 +151,22 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
         targetJobTitles: newTargets.trim(),
         createdAt: new Date().toISOString(),
         isPrimary: setPrimaryOnAdd,
+        stage: 'parsing',
       },
       ...prev,
     ]);
+    const stageTimer = window.setTimeout(() => {
+      setLocalPendingUploads((prev) =>
+        prev.map((p) => (p.id === pendingId ? { ...p, stage: 'analyzing' } : p)),
+      );
+    }, 1200);
     try {
-      const res = await apiClient.addBaseResume({
-        name: newName.trim() || undefined,
-        targetJobTitles: newTargets.trim() || undefined,
-        rawText: newRawText.trim() || undefined,
-        fileBase64: uploadedFileBase64 || undefined,
-        sourceFilename: uploadedFilename || undefined,
-        projectFilePath: selectedProjectFile || undefined,
-        setPrimary: setPrimaryOnAdd,
-      });
+      const res = await apiClient.addBaseResume(payload);
       await loadLibrary();
       if (onLibraryChanged) await onLibraryChanged();
       setShowAddForm(false);
       setNewName('');
+      setNewTargets('');
       setNewRawText('');
       setSelectedProjectFile('');
       setUploadedFilename('');
@@ -144,6 +187,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add resume');
     } finally {
+      window.clearTimeout(stageTimer);
       setLocalPendingUploads((prev) => prev.filter((p) => p.id !== pendingId));
       setBusy(false);
     }
@@ -306,6 +350,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
           <thead>
             <tr>
               <th>Resume</th>
+              <th>Status</th>
               <th>Target Job Title</th>
               <th>Last Modified</th>
               <th>Created</th>
@@ -317,22 +362,33 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
               <tr
                 key={pending.id}
                 data-testid={`pending-resume-row-${pending.id}`}
-                style={{ opacity: 0.85, background: '#f8fafc' }}
+                style={{ opacity: 0.9, background: '#f8fafc' }}
               >
                 <td>
                   <div className="row-wrap">
                     <span className="resume-hex-badge">A</span>
                     <span style={{ fontWeight: 700, color: '#0f172a' }}>{pending.name}</span>
                     {pending.isPrimary && <span className="pill pill-mint-soft">★ PRIMARY</span>}
-                    <span className="pill pill-warn-soft">Parsing...</span>
                   </div>
+                </td>
+                <td>
+                  {pending.stage === 'analyzing' ? (
+                    <span
+                      className="pill"
+                      style={{ background: '#e0f2fe', color: '#0369a1', fontWeight: 700 }}
+                    >
+                      Analyzing
+                    </span>
+                  ) : (
+                    <span className="pill pill-warn-soft">Parsing</span>
+                  )}
                 </td>
                 <td className="muted-sm">{pending.targetJobTitles || '—'}</td>
                 <td className="muted-sm">{formatRelativeDate(pending.createdAt)}</td>
                 <td className="muted-sm">{formatRelativeDate(pending.createdAt)}</td>
                 <td style={{ textAlign: 'right' }}>
                   <span className="muted-sm" style={{ fontSize: 12 }}>
-                    Formatting resume...
+                    {pending.stage === 'analyzing' ? 'Analyzing sections...' : 'Parsing document...'}
                   </span>
                 </td>
               </tr>
@@ -358,8 +414,10 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
                       {r.name}
                     </button>
                     {r.isPrimary && <span className="pill pill-mint-soft">★ PRIMARY</span>}
-                    <span className="pill pill-mint-soft">Ready</span>
                   </div>
+                </td>
+                <td>
+                  <span className="pill pill-mint-soft">Ready</span>
                 </td>
                 <td className="muted-sm">{r.targetJobTitles || '—'}</td>
                 <td className="muted-sm">{formatRelativeDate(r.updatedAt)}</td>

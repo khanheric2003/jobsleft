@@ -22,7 +22,11 @@ import { JobsView } from './components/JobsView.js';
 import { OnboardingWizard } from './components/OnboardingWizard.js';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView.js';
 import { ProfileSettingsView } from './components/ProfileSettingsView.js';
-import { ResumeLibraryView } from './components/ResumeLibraryView.js';
+import {
+  ResumeLibraryView,
+  type BackgroundResumeUploadPayload,
+  type PendingResumeUpload,
+} from './components/ResumeLibraryView.js';
 
 type TabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'profile' | 'settings';
 
@@ -65,11 +69,10 @@ export const App: React.FC = () => {
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [resumeLibraryRevision, setResumeLibraryRevision] = useState(0);
+  const [pendingResumeUploads, setPendingResumeUploads] = useState<PendingResumeUpload[]>([]);
   const [resumeUploadState, setResumeUploadState] = useState<{
-    status: 'uploading' | 'done' | 'error';
+    status: 'parsing' | 'analyzing' | 'done' | 'error';
     filename: string;
-    targetJobTitles?: string;
-    startedAt: string;
     message: string;
   } | null>(null);
   const [hasUsers, setHasUsers] = useState(false);
@@ -311,38 +314,79 @@ export const App: React.FC = () => {
       (!userProfile.workExperience || userProfile.workExperience.length === 0),
   );
 
-  function handleBackgroundResumeUpload(file: File, targetRoles: string[]) {
+  function startBackgroundResumeUpload(
+    payload: BackgroundResumeUploadPayload & { file?: File },
+  ) {
+    const id = `upload_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const startedAt = new Date().toISOString();
-    const targetJobTitles = targetRoles.join(', ') || undefined;
+    const displayName =
+      payload.name?.trim() ||
+      payload.sourceFilename?.replace(/\.[^.]+$/, '') ||
+      payload.file?.name.replace(/\.[^.]+$/, '') ||
+      payload.projectFilePath?.split('/').pop()?.replace(/\.[^.]+$/, '') ||
+      'Uploaded Resume';
+
+    setPendingResumeUploads((prev) => [
+      {
+        id,
+        name: displayName,
+        targetJobTitles: payload.targetJobTitles || '',
+        createdAt: startedAt,
+        isPrimary: payload.setPrimary,
+        stage: 'parsing',
+      },
+      ...prev,
+    ]);
     setResumeUploadState({
-      status: 'uploading',
-      filename: file.name,
-      targetJobTitles,
-      startedAt,
-      message: `Scanning & parsing "${file.name}" in the background… Your Profile and Resume Library will update automatically when finished.`,
+      status: 'parsing',
+      filename: displayName,
+      message: `Parsing "${displayName}" in the background… You can keep browsing while we structure your resume.`,
     });
+
+    const analyzeTimer = window.setTimeout(() => {
+      setPendingResumeUploads((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, stage: 'analyzing' } : item)),
+      );
+      setResumeUploadState((prev) =>
+        prev && prev.filename === displayName && prev.status === 'parsing'
+          ? {
+              status: 'analyzing',
+              filename: displayName,
+              message: `Analyzing "${displayName}" — extracting skills, experience & updating job fit…`,
+            }
+          : prev,
+      );
+    }, 1200);
 
     void (async () => {
       try {
-        const isPlainText = /\.(txt|md)$/i.test(file.name);
-        const rawText = isPlainText ? await file.text() : undefined;
-        const fileBase64 = isPlainText
-          ? undefined
-          : await new Promise<string>((resolve, reject) => {
+        let rawText = payload.rawText;
+        let fileBase64 = payload.fileBase64;
+        const sourceFilename = payload.sourceFilename || payload.file?.name;
+
+        if (payload.file && !rawText && !fileBase64) {
+          const isPlainText = /\.(txt|md)$/i.test(payload.file.name);
+          if (isPlainText) {
+            rawText = await payload.file.text();
+          } else {
+            fileBase64 = await new Promise<string>((resolve, reject) => {
               const reader = new FileReader();
               reader.onload = () =>
                 resolve(typeof reader.result === 'string' ? reader.result : '');
               reader.onerror = () => reject(new Error('Failed to read selected file'));
-              reader.readAsDataURL(file);
+              reader.readAsDataURL(payload.file as File);
             });
+          }
+        }
 
-        await apiClient.addBaseResume({
-          name: file.name.replace(/\.[^.]+$/, ''),
-          targetJobTitles,
+        const res = await apiClient.addBaseResume({
+          name: displayName,
+          targetJobTitles: payload.targetJobTitles || undefined,
           rawText,
           fileBase64,
-          sourceFilename: file.name,
-          setPrimary: true,
+          sourceFilename,
+          projectFilePath: payload.projectFilePath || undefined,
+          setPrimary: payload.setPrimary,
         });
 
         const refreshed = await apiClient.getProfile();
@@ -351,24 +395,33 @@ export const App: React.FC = () => {
         await Promise.all([refreshJobs(), refreshApplications()]);
         setResumeUploadState({
           status: 'done',
-          filename: file.name,
-          targetJobTitles,
-          startedAt,
-          message: `"${file.name}" has been parsed and saved to your Profile & Resume Library!`,
+          filename: res.resume.name,
+          message: `"${res.resume.name}" is Ready in your Resume Library & Profile!`,
         });
       } catch (err) {
         setResumeUploadState({
           status: 'error',
-          filename: file.name,
-          targetJobTitles,
-          startedAt,
+          filename: displayName,
           message:
             err instanceof Error
-              ? `Failed to parse "${file.name}": ${err.message}`
-              : `Failed to parse "${file.name}". You can retry from the Resume tab.`,
+              ? `Failed to parse "${displayName}": ${err.message}`
+              : `Failed to parse "${displayName}". You can retry from the Resume tab.`,
         });
+      } finally {
+        window.clearTimeout(analyzeTimer);
+        setPendingResumeUploads((prev) => prev.filter((item) => item.id !== id));
       }
     })();
+  }
+
+  function handleBackgroundResumeUpload(file: File, targetRoles: string[]) {
+    startBackgroundResumeUpload({
+      file,
+      name: file.name.replace(/\.[^.]+$/, ''),
+      targetJobTitles: targetRoles.join(', ') || undefined,
+      sourceFilename: file.name,
+      setPrimary: true,
+    });
   }
 
   return (
@@ -633,11 +686,13 @@ export const App: React.FC = () => {
           >
             <span>
               <strong>
-                {resumeUploadState.status === 'uploading'
-                  ? 'Background Resume Scan:'
-                  : resumeUploadState.status === 'done'
-                    ? 'Resume Ready:'
-                    : 'Resume Scan Failed:'}
+                {resumeUploadState.status === 'parsing'
+                  ? 'Parsing Resume:'
+                  : resumeUploadState.status === 'analyzing'
+                    ? 'Analyzing Resume:'
+                    : resumeUploadState.status === 'done'
+                      ? 'Resume Ready:'
+                      : 'Resume Scan Failed:'}
               </strong>{' '}
               {resumeUploadState.message}
             </span>
@@ -739,19 +794,8 @@ export const App: React.FC = () => {
         {activeTab === 'resume' && (
           <ResumeLibraryView
             refreshTrigger={resumeLibraryRevision}
-            pendingUploads={
-              resumeUploadState?.status === 'uploading'
-                ? [
-                    {
-                      id: 'onboarding-upload',
-                      name: resumeUploadState.filename.replace(/\.[^.]+$/, ''),
-                      targetJobTitles: resumeUploadState.targetJobTitles || '',
-                      createdAt: resumeUploadState.startedAt,
-                      isPrimary: true,
-                    },
-                  ]
-                : []
-            }
+            pendingUploads={pendingResumeUploads}
+            onStartBackgroundUpload={startBackgroundResumeUpload}
             onLibraryChanged={async () => {
               await refreshJobs();
               await refreshApplications();
