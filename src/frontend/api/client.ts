@@ -1,4 +1,6 @@
 import type {
+  AdminOverviewStats,
+  AdminTimeRange,
   AgentQueueItem,
   AgentQueueStatus,
   ApiErrorResponse,
@@ -11,6 +13,8 @@ import type {
   CompetencyMatchItem,
   ConfiguredSitesStatus,
   CoverLetterRecord,
+  ExtensionBrowserId,
+  ExtensionReleaseStatus,
   ExtensionSyncState,
   ExtractedJdRequirements,
   JobPosting,
@@ -18,6 +22,7 @@ import type {
   LlmProviderType,
   MasterResume,
   MatchBreakdown,
+  PublicStatusResponse,
   ResumeAuditIssue,
   ResumeAuditReport,
   ResumeChatMessage,
@@ -26,6 +31,7 @@ import type {
   ResumeStyleConfig,
   SubmissionMode,
   SuggestedSectionEdit,
+  SystemStatusConfig,
   TailoredResume,
   TruthfulnessGuardSummary,
   TruthfulnessStrictness,
@@ -728,5 +734,30 @@ export const apiClient = {
         body: JSON.stringify(body),
       },
     );
+  },
+
+  getPublicStatus(): Promise<PublicStatusResponse> {
+    return requestJson<PublicStatusResponse>('/api/status');
+  },
+
+  getAdminOverview(range: AdminTimeRange = '7d'): Promise<{
+    ok: true;
+    stats: AdminOverviewStats;
+    systemStatus: SystemStatusConfig;
+  }> {
+    return requestJson(`/api/admin/overview?range=${encodeURIComponent(range)}`);
+  },
+
+  updateAdminStatus(patch: {
+    status?: SystemStatusConfig['status'];
+    statusMessage?: string;
+    appVersion?: string;
+    extensions?: Partial<Record<ExtensionBrowserId, Partial<ExtensionReleaseStatus>>>;
+    announcement?: Partial<SystemStatusConfig['announcement']>;
+  }): Promise<{ ok: true; systemStatus: SystemStatusConfig }> {
+    return requestJson('/api/admin/status', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    });
   },
 };

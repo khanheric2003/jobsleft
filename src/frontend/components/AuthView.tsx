@@ -1046,6 +1046,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
           <a href="#features" style={{ color: '#4b5563', textDecoration: 'none' }}>Features</a>
           <a href="#how-to-use" style={{ color: '#4b5563', textDecoration: 'none' }}>How to Use</a>
           <a href="#extension-setup" style={{ color: '#4b5563', textDecoration: 'none' }}>Extension</a>
+          <a href="/status" style={{ color: '#065f46', fontWeight: 600, textDecoration: 'none' }}>Status &amp; Versions</a>
           <a href="/privacy" style={{ color: '#065f46', fontWeight: 600, textDecoration: 'none' }}>Privacy Policy</a>
           <span>Self-Hosted &amp; Local Ollama</span>
           <span>Chrome &amp; Edge Extension</span>

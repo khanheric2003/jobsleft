@@ -449,4 +449,119 @@ describe('backend integration suite', () => {
     });
     expect(spoofedCredsRes.status).toBe(404);
   });
+
+  it('serves public /api/status and restricts /api/admin/* to owner role', async () => {
+    const statusServer = await startTestServer();
+    try {
+      // 1. Public /api/status works before any login
+      const pubRes1 = await fetch(`${statusServer.baseUrl}/api/status`);
+      expect(pubRes1.status).toBe(200);
+      const pub1 = (await pubRes1.json()) as {
+        ok: boolean;
+        status: string;
+        appVersion: string;
+        components: { api: string; database: string; hostOllama: string };
+        extensions: { chrome: { approvalStatus: string; submittedVersion: string } };
+      };
+      expect(pub1.ok).toBe(true);
+      expect(pub1.status).toBe('operational');
+      expect(pub1.appVersion).toBeTruthy();
+      expect(pub1.components.api).toBe('operational');
+      expect(pub1.extensions.chrome.submittedVersion).toBe('0.1.1');
+
+      // 2. Register owner (first user) and member (second user)
+      const ownerReg = await fetch(`${statusServer.baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'owner@example.com',
+          password: 'password123',
+          displayName: 'Site Owner',
+        }),
+      });
+      expect(ownerReg.status).toBe(201);
+      const ownerCookie = ownerReg.headers.get('set-cookie')?.split(';')[0] ?? '';
+
+      const memberReg = await fetch(`${statusServer.baseUrl}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'member@example.com',
+          password: 'password123',
+          displayName: 'Regular Member',
+        }),
+      });
+      expect(memberReg.status).toBe(201);
+      const memberCookie = memberReg.headers.get('set-cookie')?.split(';')[0] ?? '';
+
+      // 3. Unauthenticated request to /api/admin/overview -> 401
+      const unauthAdmin = await fetch(`${statusServer.baseUrl}/api/admin/overview`);
+      expect(unauthAdmin.status).toBe(401);
+
+      // 4. Member request to /api/admin/overview and /api/admin/status -> 403
+      const memberOverview = await fetch(`${statusServer.baseUrl}/api/admin/overview`, {
+        headers: { cookie: memberCookie },
+      });
+      expect(memberOverview.status).toBe(403);
+
+      const memberUpdate = await fetch(`${statusServer.baseUrl}/api/admin/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie: memberCookie },
+        body: JSON.stringify({ status: 'maintenance' }),
+      });
+      expect(memberUpdate.status).toBe(403);
+
+      // 5. Owner can read stats and update extension approval status
+      const ownerOverviewRes = await fetch(`${statusServer.baseUrl}/api/admin/overview`, {
+        headers: { cookie: ownerCookie },
+      });
+      expect(ownerOverviewRes.status).toBe(200);
+      const ownerOverview = (await ownerOverviewRes.json()) as {
+        ok: boolean;
+        stats: { totalUsers: number; activeSessionsUsers: number };
+      };
+      expect(ownerOverview.ok).toBe(true);
+      expect(ownerOverview.stats.totalUsers).toBe(2);
+      expect(ownerOverview.stats.activeSessionsUsers).toBeGreaterThanOrEqual(2);
+
+      const ownerUpdateRes = await fetch(`${statusServer.baseUrl}/api/admin/status`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', cookie: ownerCookie },
+        body: JSON.stringify({
+          appVersion: '0.2.0',
+          extensions: {
+            chrome: {
+              approvalStatus: 'approved',
+              submittedVersion: '0.1.1',
+              approvedVersion: '0.1.1',
+              notes: 'Approved on Chrome Web Store',
+            },
+          },
+          announcement: {
+            enabled: true,
+            severity: 'success',
+            title: 'Chrome Extension Live',
+            message: 'v0.1.1 is now approved!',
+          },
+        }),
+      });
+      expect(ownerUpdateRes.status).toBe(200);
+
+      // 6. Public /api/status immediately reflects owner updates
+      const pubRes2 = await fetch(`${statusServer.baseUrl}/api/status`);
+      expect(pubRes2.status).toBe(200);
+      const pub2 = (await pubRes2.json()) as {
+        appVersion: string;
+        extensions: { chrome: { approvalStatus: string; approvedVersion: string } };
+        announcement: { enabled: boolean; title: string };
+      };
+      expect(pub2.appVersion).toBe('0.2.0');
+      expect(pub2.extensions.chrome.approvalStatus).toBe('approved');
+      expect(pub2.extensions.chrome.approvedVersion).toBe('0.1.1');
+      expect(pub2.announcement.enabled).toBe(true);
+      expect(pub2.announcement.title).toBe('Chrome Extension Live');
+    } finally {
+      await statusServer.close();
+    }
+  });
 });

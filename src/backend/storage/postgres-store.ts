@@ -116,6 +116,26 @@ export async function initPostgresSchema(pool: Pool): Promise<void> {
       data JSONB NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS system_meta (
+      key TEXT PRIMARY KEY,
+      data JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS traffic_logs (
+      id BIGSERIAL PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      path TEXT NOT NULL,
+      method TEXT NOT NULL,
+      status_code INTEGER NOT NULL DEFAULT 200,
+      country TEXT NOT NULL DEFAULT 'Unknown',
+      client_ip TEXT NOT NULL DEFAULT 'Unknown',
+      browser TEXT NOT NULL DEFAULT 'Unknown',
+      os TEXT NOT NULL DEFAULT 'Unknown',
+      device_type TEXT NOT NULL DEFAULT 'Desktop'
+    );
+    CREATE INDEX IF NOT EXISTS idx_traffic_logs_created_at ON traffic_logs (created_at DESC);
   `);
 }
 

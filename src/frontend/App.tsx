@@ -1,12 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ApplicationRecord, AuthUser, JobPosting, UserProfile } from '../shared/types.js';
+import type {
+  ApplicationRecord,
+  AuthUser,
+  JobPosting,
+  PublicStatusResponse,
+  UserProfile,
+} from '../shared/types.js';
 import {
   apiClient,
   type ApplicationWithJob,
   type ConfigResponse,
   type HealthResponse,
 } from './api/client.js';
+import { AdminView } from './components/AdminView.js';
 import { AgentAutoPilotView, type AgentQueueEntry } from './components/AgentAutoPilotView.js';
+import { AppWalkthrough, type WalkthroughTabId } from './components/AppWalkthrough.js';
 import { ApplicationsTrackerView } from './components/ApplicationsTrackerView.js';
 import { AuthView } from './components/AuthView.js';
 import {
@@ -27,8 +35,9 @@ import {
   type BackgroundResumeUploadPayload,
   type PendingResumeUpload,
 } from './components/ResumeLibraryView.js';
+import { StatusPageView } from './components/StatusPageView.js';
 
-type TabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'profile' | 'settings';
+type TabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'profile' | 'settings' | 'admin';
 
 function parseJobRouteFromLocation(): {
   jobId: string | null;
@@ -64,10 +73,23 @@ export const App: React.FC = () => {
   const [isPrivacyRoute, setIsPrivacyRoute] = useState<boolean>(
     () => window.location.pathname.replace(/\/+$/, '') === '/privacy',
   );
+  const [isStatusRoute, setIsStatusRoute] = useState<boolean>(
+    () => window.location.pathname.replace(/\/+$/, '') === '/status',
+  );
+  const [publicStatus, setPublicStatus] = useState<PublicStatusResponse | null>(null);
+  const [announcementDismissed, setAnnouncementDismissed] = useState(false);
+  const [dismissedAnnouncementId, setDismissedAnnouncementId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem('jobsleft_dismissed_announcement_id') || '';
+    } catch {
+      return '';
+    }
+  });
   const [bootError, setBootError] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [walkthroughReplayOpen, setWalkthroughReplayOpen] = useState(false);
   const [resumeLibraryRevision, setResumeLibraryRevision] = useState(0);
   const [pendingResumeUploads, setPendingResumeUploads] = useState<PendingResumeUpload[]>([]);
   const [resumeUploadState, setResumeUploadState] = useState<{
@@ -78,7 +100,15 @@ export const App: React.FC = () => {
   const [hasUsers, setHasUsers] = useState(false);
   const [requireAuth, setRequireAuth] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(false);
-  const [ollamaTipDismissed, setOllamaTipDismissed] = useState(false);
+
+  const refreshPublicStatus = useCallback(async () => {
+    try {
+      const s = await apiClient.getPublicStatus();
+      setPublicStatus(s);
+    } catch {
+      // Non-fatal
+    }
+  }, []);
 
   const refreshHealthAndConfig = useCallback(async () => {
     try {
@@ -169,7 +199,9 @@ export const App: React.FC = () => {
     }
 
     const onPopState = () => {
-      setIsPrivacyRoute(window.location.pathname.replace(/\/+$/, '') === '/privacy');
+      const cleanPath = window.location.pathname.replace(/\/+$/, '');
+      setIsPrivacyRoute(cleanPath === '/privacy');
+      setIsStatusRoute(cleanPath === '/status');
       const next = parseJobRouteFromLocation();
       setDetailJobId(next.jobId);
       setDetailSection(next.section);
@@ -179,6 +211,7 @@ export const App: React.FC = () => {
       }
     };
     window.addEventListener('popstate', onPopState);
+    void refreshPublicStatus();
     void apiClient
       .getAuthMe()
       .then((me) => {
@@ -288,6 +321,17 @@ export const App: React.FC = () => {
     );
   }
 
+  if (isStatusRoute) {
+    return (
+      <StatusPageView
+        onBack={() => {
+          window.history.pushState({}, '', '/');
+          setIsStatusRoute(false);
+        }}
+      />
+    );
+  }
+
   if (!authChecked) {
     return (
       <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -313,6 +357,28 @@ export const App: React.FC = () => {
       (!userProfile.targetRoles || userProfile.targetRoles.length === 0) &&
       (!userProfile.workExperience || userProfile.workExperience.length === 0),
   );
+
+  const shouldShowWalkthrough = Boolean(
+    !shouldShowOnboarding &&
+      (walkthroughReplayOpen ||
+        (authUser &&
+          userProfile &&
+          userProfile.onboardingCompleted === true &&
+          userProfile.walkthroughCompleted === false)),
+  );
+
+  async function handleFinishWalkthrough() {
+    setWalkthroughReplayOpen(false);
+    if (userProfile && userProfile.walkthroughCompleted !== true) {
+      setUserProfile({ ...userProfile, walkthroughCompleted: true });
+      try {
+        const res = await apiClient.updateProfile({ walkthroughCompleted: true });
+        setUserProfile(res.profile);
+      } catch {
+        // Keep dismissed locally even if network hiccups
+      }
+    }
+  }
 
   function startBackgroundResumeUpload(
     payload: BackgroundResumeUploadPayload & { file?: File },
@@ -436,6 +502,15 @@ export const App: React.FC = () => {
           }}
         />
       )}
+      {shouldShowWalkthrough && (
+        <AppWalkthrough
+          onNavigateTab={(tab: WalkthroughTabId) => {
+            setDetailJobId(null);
+            setActiveTab(tab);
+          }}
+          onFinish={handleFinishWalkthrough}
+        />
+      )}
       {/* Left Sidebar (matching ui-sample/homescreen.png) */}
       <aside className="jr-sidebar">
         <div className="jr-brand" onClick={() => navigateToJobDetail(null)}>
@@ -514,6 +589,31 @@ export const App: React.FC = () => {
             <SettingsIcon className="jr-nav-icon" />
             <span>Settings</span>
           </button>
+
+          {authUser?.role === 'owner' && (
+            <button
+              type="button"
+              className={`jr-nav-item ${activeTab === 'admin' ? 'active' : ''}`}
+              data-testid="tab-admin"
+              onClick={() => setActiveTab('admin')}
+            >
+              <svg
+                className="jr-nav-icon"
+                width={16}
+                height={16}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.75}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>Admin</span>
+            </button>
+          )}
         </nav>
 
         <div className="jr-sidebar-footer">
@@ -551,13 +651,37 @@ export const App: React.FC = () => {
             </div>
           </div>
 
+          <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => void loadAll()}
+            >
+              ↻ Refresh
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={() => setWalkthroughReplayOpen(true)}
+              data-testid="replay-walkthrough-btn"
+              title="Walk through JobsLeft features"
+            >
+              ? App Guide
+            </button>
+          </div>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
-            style={{ width: '100%', marginTop: 8 }}
-            onClick={() => void loadAll()}
+            style={{ width: '100%', justifyContent: 'center', marginTop: 6, fontSize: 11.5 }}
+            onClick={() => {
+              window.history.pushState({}, '', '/status');
+              setIsStatusRoute(true);
+            }}
+            data-testid="open-status-page-btn"
           >
-            ↻ Refresh Data
+            ● Status &amp; Releases {publicStatus?.appVersion ? `(v${publicStatus.appVersion})` : ''}
           </button>
 
           {authUser ? (
@@ -650,6 +774,96 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {publicStatus?.announcement?.enabled &&
+          !announcementDismissed &&
+          !(
+            publicStatus.announcement.displayMode === 'once' &&
+            dismissedAnnouncementId &&
+            dismissedAnnouncementId === publicStatus.announcement.id
+          ) &&
+          (publicStatus.announcement.title || publicStatus.announcement.message) && (
+            <div
+              role="status"
+              data-testid="system-announcement-banner"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 12,
+                flexWrap: 'wrap',
+                background:
+                  publicStatus.announcement.severity === 'warning'
+                    ? '#fef3c7'
+                    : publicStatus.announcement.severity === 'success'
+                      ? 'var(--mint-soft)'
+                      : '#e0f2fe',
+                border:
+                  publicStatus.announcement.severity === 'warning'
+                    ? '1px solid #fde68a'
+                    : publicStatus.announcement.severity === 'success'
+                      ? '1px solid rgba(0, 204, 136, 0.35)'
+                      : '1px solid #bae6fd',
+                color:
+                  publicStatus.announcement.severity === 'warning'
+                    ? '#92400e'
+                    : publicStatus.announcement.severity === 'success'
+                      ? 'var(--mint-dark)'
+                      : '#075985',
+                borderRadius: 12,
+                padding: '10px 14px',
+                marginBottom: 12,
+                fontSize: 13,
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 220 }}>
+                {publicStatus.announcement.title && (
+                  <strong style={{ marginRight: 6 }}>{publicStatus.announcement.title}:</strong>
+                )}
+                <span>{publicStatus.announcement.message}</span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                {publicStatus.announcement.ctaLabel && publicStatus.announcement.ctaTab && (
+                  <button
+                    type="button"
+                    className="btn btn-mint btn-sm"
+                    onClick={() => {
+                      const target = publicStatus.announcement.ctaTab;
+                      if (target === 'status') {
+                        window.history.pushState({}, '', '/status');
+                        setIsStatusRoute(true);
+                      } else if (target) {
+                        setActiveTab(target);
+                      }
+                    }}
+                  >
+                    {publicStatus.announcement.ctaLabel}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setAnnouncementDismissed(true);
+                    if (publicStatus.announcement.displayMode === 'once') {
+                      setDismissedAnnouncementId(publicStatus.announcement.id);
+                      try {
+                        window.localStorage.setItem(
+                          'jobsleft_dismissed_announcement_id',
+                          publicStatus.announcement.id,
+                        );
+                      } catch {
+                        // Ignore storage errors
+                      }
+                    }
+                  }}
+                  aria-label="Dismiss announcement"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+
         {resumeUploadState && (
           <div
             role="status"
@@ -716,50 +930,6 @@ export const App: React.FC = () => {
                 aria-label="Dismiss resume upload notification"
               >
                 ×
-              </button>
-            </div>
-          </div>
-        )}
-
-        {config?.usingHostDefaultModel && !ollamaTipDismissed && activeTab !== 'settings' && (
-          <div
-            data-testid="host-model-tip-banner"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-              background: '#ecfdf5',
-              border: '1px solid #a7f3d0',
-              color: '#065f46',
-              borderRadius: 12,
-              padding: '10px 14px',
-              marginBottom: 14,
-              fontSize: 12.5,
-            }}
-          >
-            <div>
-              <strong>Using host&apos;s default model ({config.ollamaModel}):</strong> For faster,
-              higher-accuracy resume tailoring &amp; competency checks, we recommend running your own{' '}
-              <strong>Ollama</strong> model (e.g. <code>qwen2.5:14b-instruct</code>) and entering
-              your Ollama API URL in Settings.
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-mint btn-sm"
-                onClick={() => setActiveTab('settings')}
-              >
-                Connect My Ollama →
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setOllamaTipDismissed(true)}
-                aria-label="Dismiss tip"
-              >
-                ✕
               </button>
             </div>
           </div>
@@ -834,6 +1004,16 @@ export const App: React.FC = () => {
             onMasterResumeUpdated={async () => {
               await refreshJobs();
               await refreshApplications();
+            }}
+          />
+        )}
+
+        {activeTab === 'admin' && authUser?.role === 'owner' && (
+          <AdminView
+            onStatusUpdated={refreshPublicStatus}
+            onOpenPublicStatus={() => {
+              window.history.pushState({}, '', '/status');
+              setIsStatusRoute(true);
             }}
           />
         )}

@@ -149,6 +149,38 @@ export class AuthStore implements IAuthStore {
     return this.countUsers() > 0;
   }
 
+  listUsersWithActiveSession(): Array<AuthUser & { hasActiveSession: boolean }> {
+    const db = this.open();
+    const nowIso = new Date().toISOString();
+    const rows = db
+      .prepare(
+        `SELECT u.id, u.email, u.display_name, u.role, u.created_at,
+                EXISTS (
+                  SELECT 1 FROM sessions s
+                  WHERE s.user_id = u.id AND s.expires_at > ?
+                ) AS has_active_session
+         FROM users u
+         ORDER BY u.created_at DESC`,
+      )
+      .all(nowIso) as Array<{
+      id: string;
+      email: string;
+      display_name: string;
+      role: string;
+      created_at: string;
+      has_active_session: number;
+    }>;
+
+    return rows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name,
+      role: row.role === 'owner' ? 'owner' : 'member',
+      createdAt: row.created_at,
+      hasActiveSession: Boolean(row.has_active_session),
+    }));
+  }
+
   registerUser(params: {
     email: string;
     password: string;

@@ -77,6 +77,7 @@ export interface UserProfile {
   signupEmail?: string;
   targetRoles?: string[];
   onboardingCompleted?: boolean;
+  walkthroughCompleted?: boolean;
   customAnswers: Record<string, string>;
   updatedAt: string;
 }
@@ -469,6 +470,131 @@ export interface AuthUser {
   displayName: string;
   role: 'owner' | 'member';
   createdAt: string;
+}
+
+export type ServiceHealthStatus = 'operational' | 'degraded' | 'maintenance';
+export type ExtensionApprovalStatus =
+  | 'approved'
+  | 'pending_review'
+  | 'in_development'
+  | 'rejected';
+export type ExtensionBrowserId = 'chrome' | 'edge' | 'firefox';
+
+export interface ExtensionReleaseStatus {
+  browser: ExtensionBrowserId;
+  label: string;
+  approvalStatus: ExtensionApprovalStatus;
+  submittedVersion: string;
+  approvedVersion: string;
+  storeUrl: string;
+  notes: string;
+  updatedAt: string;
+}
+
+export type AnnouncementDisplayMode = 'once' | 'always';
+export type AnnouncementCtaTab = '' | 'settings' | 'profile' | 'resume' | 'jobs' | 'status';
+
+export interface SystemAnnouncement {
+  id: string;
+  enabled: boolean;
+  severity: 'info' | 'success' | 'warning';
+  displayMode: AnnouncementDisplayMode;
+  title: string;
+  message: string;
+  ctaLabel?: string;
+  ctaTab?: AnnouncementCtaTab;
+}
+
+export interface SystemStatusConfig {
+  status: ServiceHealthStatus;
+  statusMessage: string;
+  appVersion: string;
+  extensions: Record<ExtensionBrowserId, ExtensionReleaseStatus>;
+  announcement: SystemAnnouncement;
+  updatedAt: string;
+}
+
+export interface PublicStatusResponse extends SystemStatusConfig {
+  ok: true;
+  service: string;
+  uptimeSeconds: number;
+  checkedAt: string;
+  components: {
+    api: ServiceHealthStatus;
+    database: ServiceHealthStatus;
+    hostOllama: ServiceHealthStatus;
+  };
+}
+
+export interface AdminUserSummary {
+  id: string;
+  displayName: string;
+  email: string;
+  role: 'owner' | 'member';
+  createdAt: string;
+  lastActiveAt: string | null;
+  hasActiveSession: boolean;
+  baseResumesCount: number;
+  tailoredResumesCount: number;
+  applicationsCount: number;
+}
+
+export type AdminTimeRange = '24h' | '7d' | '30d' | 'all';
+
+export interface AdminTimeSeriesPoint {
+  bucketKey: string;
+  label: string;
+  requests: number;
+  usersRegistered: number;
+  resumesCreated: number;
+  coverLettersCreated: number;
+  jobsApplied: number;
+}
+
+export interface AdminRankedItem {
+  label: string;
+  count: number;
+}
+
+export interface AdminPeriodSummary {
+  requests: number;
+  usersRegistered: number;
+  resumesCreated: number;
+  coverLettersCreated: number;
+  jobsApplied: number;
+  prevRequests: number;
+  prevUsersRegistered: number;
+  prevResumesCreated: number;
+  prevCoverLettersCreated: number;
+  prevJobsApplied: number;
+}
+
+export interface AdminOverviewStats {
+  range: AdminTimeRange;
+  totalUsers: number;
+  activeSessionsUsers: number;
+  activeUsers7d: number;
+  totalBaseResumes: number;
+  totalTailoredResumes: number;
+  totalCoverLetters: number;
+  totalJobs: number;
+  totalApplications: number;
+  totalJobsApplied: number;
+  storageEngine: 'postgresql' | 'sqlite';
+  uptimeSeconds: number;
+  period: AdminPeriodSummary;
+  timeSeries: AdminTimeSeriesPoint[];
+  topLlmChoices: AdminRankedItem[];
+  topTargetRoles: AdminRankedItem[];
+  topJobSources: AdminRankedItem[];
+  applicationStatusBreakdown: AdminRankedItem[];
+  topPaths: AdminRankedItem[];
+  topCountries: AdminRankedItem[];
+  topBrowsers: AdminRankedItem[];
+  topOperatingSystems: AdminRankedItem[];
+  topDeviceTypes: AdminRankedItem[];
+  topClientIps: AdminRankedItem[];
+  users: AdminUserSummary[];
 }
 
 export interface ConfiguredSitesStatus {

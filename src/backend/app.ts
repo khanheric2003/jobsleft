@@ -22,6 +22,7 @@ import { createExtensionRouter } from './routes/extension.js';
 import { createHealthRouter } from './routes/health.js';
 import { createJobsRouter } from './routes/jobs.js';
 import { createProfileRouter } from './routes/profile.js';
+import { createStatusAdminRouter } from './routes/status-admin.js';
 import {
   AuthStore,
   type IAuthStore,
@@ -32,6 +33,7 @@ import {
 } from './storage/auth-store.js';
 import { JsonStore } from './storage/json-store.js';
 import { createPostgresStorage } from './storage/postgres-store.js';
+import { SystemStatusStore } from './storage/system-status-store.js';
 
 export interface CreateAppOptions extends CreateConfigOptions {
   config?: Partial<CreateConfigOptions>;
@@ -73,9 +75,11 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   let ownerStore: IWorkspaceStore;
   let authStore: IAuthStore;
   let storeManager: IStoreManager;
+  let pgPool: import('pg').Pool | undefined;
 
   if (config.databaseUrl) {
     const pg = await createPostgresStorage(config.databaseUrl);
+    pgPool = pg.pool;
     ownerStore = pg.ownerStore;
     authStore = pg.authStore;
     storeManager = pg.storeManager;
@@ -86,6 +90,13 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
     authStore = new AuthStore(config.dataDir);
     storeManager = new UserStoreManager(config.dataDir, sqliteOwner);
   }
+
+  const statusStore = new SystemStatusStore({
+    pool: pgPool,
+    dataDir: config.dataDir,
+    authStore,
+    storeManager,
+  });
 
   const initialData = await ownerStore.init();
   const store = storeManager.createScopedStoreProxy() as unknown as JsonStore;
@@ -206,6 +217,48 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   );
   app.use(express.json({ limit: '5mb' }));
 
+  // Lightweight traffic analytics logger (captures Cloudflare CF-IPCountry, CF-Connecting-IP, and User-Agent)
+  app.use((req, res, next) => {
+    const reqPath = (req.path || '/').split('?')[0];
+    const shouldSkip =
+      req.method === 'OPTIONS' ||
+      reqPath.startsWith('/assets/') ||
+      reqPath === '/favicon.ico' ||
+      reqPath === '/api/health' ||
+      reqPath === '/api/config' ||
+      reqPath.startsWith('/api/admin/') ||
+      /\.(css|js|png|jpg|jpeg|svg|ico|woff2?|map)$/i.test(reqPath);
+
+    if (!shouldSkip) {
+      res.on('finish', () => {
+        const cfCountry = req.headers['cf-ipcountry'];
+        const cfIp = req.headers['cf-connecting-ip'];
+        const xff = req.headers['x-forwarded-for'];
+        const rawIp =
+          (typeof cfIp === 'string' && cfIp.trim()) ||
+          (typeof xff === 'string' && xff.split(',')[0]?.trim()) ||
+          req.ip ||
+          req.socket?.remoteAddress ||
+          'Unknown';
+        const cleanIp = rawIp.replace(/^::ffff:/, '');
+
+        void statusStore
+          .recordTrafficEvent({
+            path: reqPath.slice(0, 120),
+            method: req.method,
+            statusCode: res.statusCode,
+            countryCode: typeof cfCountry === 'string' ? cfCountry : '',
+            clientIp: cleanIp,
+            userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
+          })
+          .catch(() => {
+            // Never let analytics logging interrupt requests
+          });
+      });
+    }
+    next();
+  });
+
   // Auth routes (always public)
   app.use('/api', createAuthRouter(authStore, storeManager));
 
@@ -217,6 +270,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
 
       const publicPath =
         req.path === '/health' ||
+        req.path === '/status' ||
         req.path.startsWith('/auth/') ||
         req.path === '/extension/heartbeat' ||
         req.path === '/extension/download';
@@ -253,6 +307,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
   app.use('/api/extension', createExtensionAuthMiddleware(config));
 
   app.use('/api', createHealthRouter(store, config));
+  app.use('/api', createStatusAdminRouter(statusStore, config));
   app.use('/api', createConfigRouter(store, config));
   app.use('/api', createProfileRouter(store));
   app.use('/api', createJobsRouter(store, config));
