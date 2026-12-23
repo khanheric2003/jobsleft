@@ -169,6 +169,42 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
         the bottom of the extension panel from <code>http://127.0.0.1:4311</code> to{' '}
         <code>https://jobsleft.khanh-bui.com</code> and click <strong>Connect</strong>.
       </>,
+    ],
+  },
+  {
+    id: 'local-ollama-tip',
+    tab: 'settings',
+    targetSelector: '[data-testid="tab-settings"]',
+    badge: 'Pro Tip · Faster AI',
+    title: 'Run Your Own Ollama Model (Recommended)',
+    description:
+      'The shared host default model runs on CPU and is meant for lightweight testing. For much faster, higher-accuracy resume tailoring and audits, we recommend running Ollama on your own PC/Mac (or connecting a Commercial LLM API).',
+    tips: [
+      <>
+        <strong>1. Install Ollama:</strong> Download from{' '}
+        <a
+          href="https://ollama.com/download"
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: '#059669', fontWeight: 700, textDecoration: 'underline' }}
+        >
+          ollama.com/download
+        </a>{' '}
+        (Windows/macOS) or run <code>curl -fsSL https://ollama.com/install.sh | sh</code> on Linux.
+      </>,
+      <>
+        <strong>2. Download a recommended model:</strong> Run{' '}
+        <code>ollama pull qwen2.5:14b-instruct</code> (best accuracy, 16GB+ RAM/GPU) or{' '}
+        <code>ollama pull qwen2.5:7b-instruct</code> / <code>ollama pull llama3.1:8b</code> (great
+        balance for laptops).
+      </>,
+      <>
+        <strong>3. Connect in Settings:</strong> Run{' '}
+        <code>cloudflared tunnel --url http://127.0.0.1:11434 --http-host-header=localhost:11434</code>
+        , paste the URL into <strong>Settings → Ollama Base URL</strong>, and click{' '}
+        <strong>Scan Models</strong> (or switch to <strong>Commercial LLM API</strong> for OpenAI,
+        Gemini, Claude, or Groq).
+      </>,
       <>
         <strong>Need a refresher?</strong> Click <strong>? App Guide</strong> in the sidebar anytime
         to replay this walkthrough.
