@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { ApplicationRecord, AuthUser, JobPosting } from '../shared/types.js';
+import type { ApplicationRecord, AuthUser, JobPosting, UserProfile } from '../shared/types.js';
 import {
   apiClient,
   type ApplicationWithJob,
@@ -19,6 +19,7 @@ import {
 } from './components/Icons.js';
 import type { JobDetailSectionTab } from './components/JobDetailView.js';
 import { JobsView } from './components/JobsView.js';
+import { OnboardingWizard } from './components/OnboardingWizard.js';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView.js';
 import { ProfileSettingsView } from './components/ProfileSettingsView.js';
 import { ResumeLibraryView } from './components/ResumeLibraryView.js';
@@ -62,6 +63,15 @@ export const App: React.FC = () => {
   const [bootError, setBootError] = useState<string | null>(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
+  const [resumeLibraryRevision, setResumeLibraryRevision] = useState(0);
+  const [resumeUploadState, setResumeUploadState] = useState<{
+    status: 'uploading' | 'done' | 'error';
+    filename: string;
+    targetJobTitles?: string;
+    startedAt: string;
+    message: string;
+  } | null>(null);
   const [hasUsers, setHasUsers] = useState(false);
   const [requireAuth, setRequireAuth] = useState(false);
   const [showAuthScreen, setShowAuthScreen] = useState(false);
@@ -110,6 +120,15 @@ export const App: React.FC = () => {
     }
   }, []);
 
+  const refreshProfile = useCallback(async () => {
+    try {
+      const res = await apiClient.getProfile();
+      setUserProfile(res.profile);
+    } catch {
+      // Ignore if unauthenticated
+    }
+  }, []);
+
   const loadAll = useCallback(async () => {
     setBootError(null);
     try {
@@ -118,11 +137,12 @@ export const App: React.FC = () => {
         refreshJobs(),
         refreshApplications(),
         refreshAgentQueue(),
+        refreshProfile(),
       ]);
     } catch (err) {
       setBootError(err instanceof Error ? err.message : 'Failed to load dashboard data');
     }
-  }, [refreshHealthAndConfig, refreshJobs, refreshApplications, refreshAgentQueue]);
+  }, [refreshHealthAndConfig, refreshJobs, refreshApplications, refreshAgentQueue, refreshProfile]);
 
   useEffect(() => {
     // Support deep links from Chrome extension or /jobs/info/:jobId
@@ -283,8 +303,86 @@ export const App: React.FC = () => {
     );
   }
 
+  const shouldShowOnboarding = Boolean(
+    authUser &&
+      userProfile &&
+      userProfile.onboardingCompleted !== true &&
+      (!userProfile.targetRoles || userProfile.targetRoles.length === 0) &&
+      (!userProfile.workExperience || userProfile.workExperience.length === 0),
+  );
+
+  function handleBackgroundResumeUpload(file: File, targetRoles: string[]) {
+    const startedAt = new Date().toISOString();
+    const targetJobTitles = targetRoles.join(', ') || undefined;
+    setResumeUploadState({
+      status: 'uploading',
+      filename: file.name,
+      targetJobTitles,
+      startedAt,
+      message: `Scanning & parsing "${file.name}" in the background… Your Profile and Resume Library will update automatically when finished.`,
+    });
+
+    void (async () => {
+      try {
+        const isPlainText = /\.(txt|md)$/i.test(file.name);
+        const rawText = isPlainText ? await file.text() : undefined;
+        const fileBase64 = isPlainText
+          ? undefined
+          : await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () =>
+                resolve(typeof reader.result === 'string' ? reader.result : '');
+              reader.onerror = () => reject(new Error('Failed to read selected file'));
+              reader.readAsDataURL(file);
+            });
+
+        await apiClient.addBaseResume({
+          name: file.name.replace(/\.[^.]+$/, ''),
+          targetJobTitles,
+          rawText,
+          fileBase64,
+          sourceFilename: file.name,
+          setPrimary: true,
+        });
+
+        const refreshed = await apiClient.getProfile();
+        setUserProfile(refreshed.profile);
+        setResumeLibraryRevision((n) => n + 1);
+        await Promise.all([refreshJobs(), refreshApplications()]);
+        setResumeUploadState({
+          status: 'done',
+          filename: file.name,
+          targetJobTitles,
+          startedAt,
+          message: `"${file.name}" has been parsed and saved to your Profile & Resume Library!`,
+        });
+      } catch (err) {
+        setResumeUploadState({
+          status: 'error',
+          filename: file.name,
+          targetJobTitles,
+          startedAt,
+          message:
+            err instanceof Error
+              ? `Failed to parse "${file.name}": ${err.message}`
+              : `Failed to parse "${file.name}". You can retry from the Resume tab.`,
+        });
+      }
+    })();
+  }
+
   return (
     <div className="jr-layout">
+      {shouldShowOnboarding && userProfile && (
+        <OnboardingWizard
+          profile={userProfile}
+          onBackgroundResumeUpload={handleBackgroundResumeUpload}
+          onComplete={async (updatedProfile) => {
+            setUserProfile(updatedProfile);
+            await Promise.all([refreshJobs(), refreshApplications()]);
+          }}
+        />
+      )}
       {/* Left Sidebar (matching ui-sample/homescreen.png) */}
       <aside className="jr-sidebar">
         <div className="jr-brand" onClick={() => navigateToJobDetail(null)}>
@@ -499,6 +597,75 @@ export const App: React.FC = () => {
           </div>
         )}
 
+        {resumeUploadState && (
+          <div
+            role="status"
+            data-testid="background-resume-upload-banner"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              flexWrap: 'wrap',
+              background:
+                resumeUploadState.status === 'error'
+                  ? '#fef2f2'
+                  : resumeUploadState.status === 'done'
+                    ? '#ecfdf5'
+                    : '#f0f9ff',
+              border:
+                resumeUploadState.status === 'error'
+                  ? '1px solid #fecaca'
+                  : resumeUploadState.status === 'done'
+                    ? '1px solid #a7f3d0'
+                    : '1px solid #bae6fd',
+              color:
+                resumeUploadState.status === 'error'
+                  ? '#991b1b'
+                  : resumeUploadState.status === 'done'
+                    ? '#065f46'
+                    : '#0c4a6e',
+              borderRadius: 12,
+              padding: '10px 14px',
+              marginBottom: 12,
+              fontSize: 13,
+            }}
+          >
+            <span>
+              <strong>
+                {resumeUploadState.status === 'uploading'
+                  ? 'Background Resume Scan:'
+                  : resumeUploadState.status === 'done'
+                    ? 'Resume Ready:'
+                    : 'Resume Scan Failed:'}
+              </strong>{' '}
+              {resumeUploadState.message}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {resumeUploadState.status === 'done' && (
+                <button
+                  type="button"
+                  className="btn btn-mint btn-sm"
+                  onClick={() => {
+                    setActiveTab('profile');
+                    setResumeUploadState(null);
+                  }}
+                >
+                  View Profile →
+                </button>
+              )}
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => setResumeUploadState(null)}
+                aria-label="Dismiss resume upload notification"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
+
         {config?.usingHostDefaultModel && !ollamaTipDismissed && activeTab !== 'settings' && (
           <div
             data-testid="host-model-tip-banner"
@@ -546,6 +713,7 @@ export const App: React.FC = () => {
         {activeTab === 'jobs' && (
           <JobsView
             jobs={jobs}
+            defaultQuery={userProfile?.targetRoles?.[0] || ''}
             applicationsByJobId={applicationsByJobId}
             agentQueueIds={agentQueueIds}
             onToggleAgentQueue={handleToggleAgentQueue}
@@ -570,6 +738,20 @@ export const App: React.FC = () => {
 
         {activeTab === 'resume' && (
           <ResumeLibraryView
+            refreshTrigger={resumeLibraryRevision}
+            pendingUploads={
+              resumeUploadState?.status === 'uploading'
+                ? [
+                    {
+                      id: 'onboarding-upload',
+                      name: resumeUploadState.filename.replace(/\.[^.]+$/, ''),
+                      targetJobTitles: resumeUploadState.targetJobTitles || '',
+                      createdAt: resumeUploadState.startedAt,
+                      isPrimary: true,
+                    },
+                  ]
+                : []
+            }
             onLibraryChanged={async () => {
               await refreshJobs();
               await refreshApplications();

@@ -3,8 +3,18 @@ import type { BaseResumeRecord } from '../../shared/types.js';
 import { apiClient } from '../api/client.js';
 import { BaseResumeEditor } from './BaseResumeEditor.js';
 
+export interface PendingResumeUpload {
+  id: string;
+  name: string;
+  targetJobTitles: string;
+  createdAt: string;
+  isPrimary?: boolean;
+}
+
 interface ResumeLibraryViewProps {
   onLibraryChanged?: () => Promise<void> | void;
+  pendingUploads?: PendingResumeUpload[];
+  refreshTrigger?: number;
 }
 
 function formatRelativeDate(iso: string): string {
@@ -19,15 +29,20 @@ function formatRelativeDate(iso: string): string {
   return new Date(iso).toLocaleDateString();
 }
 
-export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryChanged }) => {
+export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({
+  onLibraryChanged,
+  pendingUploads = [],
+  refreshTrigger = 0,
+}) => {
   const [resumes, setResumes] = useState<BaseResumeRecord[]>([]);
+  const [localPendingUploads, setLocalPendingUploads] = useState<PendingResumeUpload[]>([]);
   const [editingResumeId, setEditingResumeId] = useState<string | null>(null);
   const [projectFiles, setProjectFiles] = useState<
     Array<{ folder: string; filename: string; relativePath: string }>
   >([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newTargets, setNewTargets] = useState('Software Developer, Software Engineer');
+  const [newTargets, setNewTargets] = useState('');
   const [newRawText, setNewRawText] = useState('');
   const [selectedProjectFile, setSelectedProjectFile] = useState('');
   const [uploadedFilename, setUploadedFilename] = useState('');
@@ -49,7 +64,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryC
 
   useEffect(() => {
     void loadLibrary();
-  }, [loadLibrary]);
+  }, [loadLibrary, refreshTrigger]);
 
   async function handleFileInput(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -79,6 +94,22 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryC
     setBusy(true);
     setError(null);
     setNotice(null);
+    const pendingId = `pending_${Date.now()}`;
+    const displayName =
+      newName.trim() ||
+      uploadedFilename.replace(/\.[^.]+$/, '') ||
+      selectedProjectFile.split('/').pop()?.replace(/\.[^.]+$/, '') ||
+      'Uploaded Resume';
+    setLocalPendingUploads((prev) => [
+      {
+        id: pendingId,
+        name: displayName,
+        targetJobTitles: newTargets.trim(),
+        createdAt: new Date().toISOString(),
+        isPrimary: setPrimaryOnAdd,
+      },
+      ...prev,
+    ]);
     try {
       const res = await apiClient.addBaseResume({
         name: newName.trim() || undefined,
@@ -113,6 +144,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryC
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add resume');
     } finally {
+      setLocalPendingUploads((prev) => prev.filter((p) => p.id !== pendingId));
       setBusy(false);
     }
   }
@@ -203,7 +235,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryC
               <span>Resume Name</span>
               <input
                 type="text"
-                placeholder="e.g. Software_Engineer_Resume_2026"
+                placeholder="e.g. Financial_Analyst_Resume_2026"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
               />
@@ -212,7 +244,7 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryC
               <span>Target Job Titles</span>
               <input
                 type="text"
-                placeholder="Software Developer, Full-Stack Engineer, Data Scientist"
+                placeholder="e.g. Financial Analyst, Business Analyst, Software Engineer"
                 value={newTargets}
                 onChange={(e) => setNewTargets(e.target.value)}
               />
@@ -281,6 +313,30 @@ export const ResumeLibraryView: React.FC<ResumeLibraryViewProps> = ({ onLibraryC
             </tr>
           </thead>
           <tbody>
+            {[...pendingUploads, ...localPendingUploads].map((pending) => (
+              <tr
+                key={pending.id}
+                data-testid={`pending-resume-row-${pending.id}`}
+                style={{ opacity: 0.85, background: '#f8fafc' }}
+              >
+                <td>
+                  <div className="row-wrap">
+                    <span className="resume-hex-badge">A</span>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>{pending.name}</span>
+                    {pending.isPrimary && <span className="pill pill-mint-soft">★ PRIMARY</span>}
+                    <span className="pill pill-warn-soft">Parsing...</span>
+                  </div>
+                </td>
+                <td className="muted-sm">{pending.targetJobTitles || '—'}</td>
+                <td className="muted-sm">{formatRelativeDate(pending.createdAt)}</td>
+                <td className="muted-sm">{formatRelativeDate(pending.createdAt)}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <span className="muted-sm" style={{ fontSize: 12 }}>
+                    Formatting resume...
+                  </span>
+                </td>
+              </tr>
+            ))}
             {resumes.map((r) => (
               <tr
                 key={r.id}
