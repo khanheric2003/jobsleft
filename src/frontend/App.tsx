@@ -29,6 +29,7 @@ import {
 import type { JobDetailSectionTab } from './components/JobDetailView.js';
 import { JobsView } from './components/JobsView.js';
 import { OnboardingWizard } from './components/OnboardingWizard.js';
+import { OurServerView } from './components/OurServerView.js';
 import { PrivacyPolicyView } from './components/PrivacyPolicyView.js';
 import { ProfileSettingsView } from './components/ProfileSettingsView.js';
 import {
@@ -76,6 +77,9 @@ export const App: React.FC = () => {
   );
   const [isStatusRoute, setIsStatusRoute] = useState<boolean>(
     () => window.location.pathname.replace(/\/+$/, '') === '/status',
+  );
+  const [isServerRoute, setIsServerRoute] = useState<boolean>(
+    () => window.location.pathname.replace(/\/+$/, '') === '/server',
   );
   const [publicStatus, setPublicStatus] = useState<PublicStatusResponse | null>(null);
   const [announcementDismissed, setAnnouncementDismissed] = useState(false);
@@ -203,6 +207,7 @@ export const App: React.FC = () => {
       const cleanPath = window.location.pathname.replace(/\/+$/, '');
       setIsPrivacyRoute(cleanPath === '/privacy');
       setIsStatusRoute(cleanPath === '/status');
+      setIsServerRoute(cleanPath === '/server');
       const next = parseJobRouteFromLocation();
       setDetailJobId(next.jobId);
       setDetailSection(next.section);
@@ -328,6 +333,22 @@ export const App: React.FC = () => {
         onBack={() => {
           window.history.pushState({}, '', '/');
           setIsStatusRoute(false);
+        }}
+      />
+    );
+  }
+
+  if (isServerRoute) {
+    return (
+      <OurServerView
+        onBack={() => {
+          window.history.pushState({}, '', '/');
+          setIsServerRoute(false);
+        }}
+        onOpenStatus={() => {
+          window.history.pushState({}, '', '/status');
+          setIsServerRoute(false);
+          setIsStatusRoute(true);
         }}
       />
     );

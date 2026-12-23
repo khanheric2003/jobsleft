@@ -2,6 +2,58 @@ import React, { useEffect, useRef, useState } from 'react';
 
 export type WalkthroughTabId = 'jobs' | 'resume' | 'agent' | 'tracker' | 'profile' | 'settings';
 
+const CopyableCommand: React.FC<{ command: string }> = ({ command }) => {
+  const [copied, setCopied] = useState(false);
+
+  function handleCopy() {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(command);
+    }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  }
+
+  return (
+    <span
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 8,
+        marginTop: 5,
+        marginBottom: 3,
+        padding: '6px 8px',
+        borderRadius: 8,
+        background: '#0f172a',
+        color: '#e2e8f0',
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+        fontSize: 11.5,
+      }}
+    >
+      <code style={{ overflowX: 'auto', whiteSpace: 'nowrap', flex: 1, userSelect: 'all' }}>
+        {command}
+      </code>
+      <button
+        type="button"
+        onClick={handleCopy}
+        style={{
+          border: '1px solid rgba(255,255,255,0.2)',
+          background: copied ? '#059669' : 'rgba(255,255,255,0.1)',
+          color: '#ffffff',
+          borderRadius: 6,
+          padding: '2px 8px',
+          fontSize: 11,
+          fontWeight: 700,
+          cursor: 'pointer',
+          flexShrink: 0,
+        }}
+      >
+        {copied ? 'Copied ✓' : 'Copy'}
+      </button>
+    </span>
+  );
+};
+
 interface WalkthroughStep {
   id: string;
   tab: WalkthroughTabId;
@@ -13,6 +65,66 @@ interface WalkthroughStep {
 }
 
 const WALKTHROUGH_STEPS: WalkthroughStep[] = [
+  {
+    id: 'workflow-cycle',
+    tab: 'jobs',
+    targetSelector: '.jr-brand',
+    badge: 'Welcome to JobsLeft',
+    title: 'How JobsLeft Works: The 5-Step Cycle',
+    description: (
+      <>
+        JobsLeft is built around a fast, repeatable job-search loop so you spend less time on
+        manual formatting and more time landing interviews:
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: 6,
+            marginTop: 10,
+          }}
+        >
+          {['1. Scrape Jobs', '2. Analyze Fit', '3. Tailor Resume', '4. Autofill ATS', '5. Apply & Repeat'].map(
+            (stage, idx, arr) => (
+              <React.Fragment key={stage}>
+                <span
+                  style={{
+                    background: 'var(--mint-soft)',
+                    color: '#065f46',
+                    border: '1px solid rgba(0, 204, 136, 0.35)',
+                    borderRadius: 999,
+                    padding: '3px 9px',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                  }}
+                >
+                  {stage}
+                </span>
+                {idx < arr.length - 1 && (
+                  <span style={{ color: '#94a3b8', fontWeight: 700, fontSize: 12 }}>→</span>
+                )}
+              </React.Fragment>
+            ),
+          )}
+        </div>
+      </>
+    ),
+    tips: [
+      <>
+        <strong>Scrape &amp; Collect:</strong> Pull live jobs in-app or 1-click import from
+        LinkedIn, Indeed, Glassdoor, and company career pages via the browser extension.
+      </>,
+      <>
+        <strong>Analyze &amp; Tailor:</strong> Match your resume against each job&apos;s
+        requirements, see missing keywords, and tailor truthfully without hallucinations.
+      </>,
+      <>
+        <strong>Autofill, Apply &amp; Repeat:</strong> Attach your tailored PDF, autofill the
+        application form in Review-Before-Submit mode, log it in your tracker, and move to the next
+        role!
+      </>,
+    ],
+  },
   {
     id: 'jobs',
     tab: 'jobs',
@@ -177,8 +289,22 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     targetSelector: '[data-testid="tab-settings"]',
     badge: 'Pro Tip · Faster AI',
     title: 'Run Your Own Ollama Model (Recommended)',
-    description:
-      'The shared host default model runs on CPU and is meant for lightweight testing. For much faster, higher-accuracy resume tailoring and audits, we recommend running Ollama on your own PC/Mac (or connecting a Commercial LLM API).',
+    description: (
+      <>
+        The shared host default model runs on CPU and is meant for lightweight testing and safer for
+        our server lol (
+        <a
+          href="/server"
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: '#059669', fontWeight: 700, textDecoration: 'underline' }}
+        >
+          this is our current server
+        </a>
+        ). For much faster, higher-accuracy resume tailoring and audits, we recommend running Ollama
+        on your own PC/Mac (or connecting a Commercial LLM API).
+      </>
+    ),
     tips: [
       <>
         <strong>1. Install Ollama:</strong> Download from{' '}
@@ -190,20 +316,21 @@ const WALKTHROUGH_STEPS: WalkthroughStep[] = [
         >
           ollama.com/download
         </a>{' '}
-        (Windows/macOS) or run <code>curl -fsSL https://ollama.com/install.sh | sh</code> on Linux.
+        (Windows/macOS) or run on Linux:
+        <CopyableCommand command="curl -fsSL https://ollama.com/install.sh | sh" />
       </>,
       <>
-        <strong>2. Download a recommended model:</strong> Run{' '}
-        <code>ollama pull qwen2.5:14b-instruct</code> (best accuracy, 16GB+ RAM/GPU) or{' '}
-        <code>ollama pull qwen2.5:7b-instruct</code> / <code>ollama pull llama3.1:8b</code> (great
-        balance for laptops).
+        <strong>2. Download a recommended model:</strong> Best accuracy (16GB+ RAM/GPU):
+        <CopyableCommand command="ollama pull qwen2.5:14b-instruct" />
+        Great balance for laptops (8–16GB RAM):
+        <CopyableCommand command="ollama pull qwen2.5:7b-instruct" />
+        <CopyableCommand command="ollama pull llama3.1:8b" />
       </>,
       <>
-        <strong>3. Connect in Settings:</strong> Run{' '}
-        <code>cloudflared tunnel --url http://127.0.0.1:11434 --http-host-header=localhost:11434</code>
-        , paste the URL into <strong>Settings → Ollama Base URL</strong>, and click{' '}
-        <strong>Scan Models</strong> (or switch to <strong>Commercial LLM API</strong> for OpenAI,
-        Gemini, Claude, or Groq).
+        <strong>3. Connect in Settings:</strong> Run the tunnel command below, paste the generated
+        URL into <strong>Settings → Ollama Base URL</strong>, and click <strong>Scan Models</strong>{' '}
+        (or switch to <strong>Commercial LLM API</strong> for OpenAI, Gemini, Claude, or Groq):
+        <CopyableCommand command="cloudflared tunnel --url http://127.0.0.1:11434 --http-host-header=localhost:11434" />
       </>,
       <>
         <strong>Need a refresher?</strong> Click <strong>? App Guide</strong> in the sidebar anytime
