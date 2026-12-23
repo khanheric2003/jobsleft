@@ -14,9 +14,12 @@ import type {
   CoverLetterRecord,
   ExtensionBrowserId,
   ExtensionReleaseStatus,
+  FeedbackCategory,
+  FeedbackStatus,
   StoreData,
   SystemStatusConfig,
   TailoredResume,
+  UserFeedbackItem,
   UserProfile,
 } from '../../shared/types.js';
 import type { AuthStore, IAuthStore, IStoreManager } from './auth-store.js';
@@ -394,6 +397,7 @@ function buildTimeSeriesAndPeriod(
 export class SystemStatusStore {
   private readonly pool?: Pool;
   private readonly filePath: string;
+  private readonly feedbackFilePath: string;
   private readonly authStore: IAuthStore;
   private readonly storeManager: IStoreManager;
   private readonly memoryTrafficLogs: TrafficLogEntry[] = [];
@@ -402,8 +406,181 @@ export class SystemStatusStore {
   constructor(deps: SystemStatusStoreDeps) {
     this.pool = deps.pool;
     this.filePath = path.join(path.resolve(deps.dataDir), 'system-status.json');
+    this.feedbackFilePath = path.join(path.resolve(deps.dataDir), 'feedback.json');
     this.authStore = deps.authStore;
     this.storeManager = deps.storeManager;
+  }
+
+  async submitFeedback(params: {
+    userId: string;
+    userEmail: string;
+    userName: string;
+    category: FeedbackCategory;
+    title: string;
+    message: string;
+    imageDataUrl?: string;
+    page: string;
+  }): Promise<UserFeedbackItem> {
+    const item: UserFeedbackItem = {
+      id: `fb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      userId: params.userId,
+      userEmail: params.userEmail,
+      userName: params.userName,
+      category: params.category,
+      status: 'request',
+      title: params.title.trim().slice(0, 100),
+      message: params.message.trim().slice(0, 1000),
+      ...(params.imageDataUrl ? { imageDataUrl: params.imageDataUrl } : {}),
+      page: (params.page || '/').trim().slice(0, 120),
+      createdAt: new Date().toISOString(),
+    };
+
+    if (this.pool) {
+      await this.pool.query(
+        `INSERT INTO user_feedback (id, user_id, user_email, user_name, category, status, title, message, image_data_url, page, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [
+          item.id,
+          item.userId,
+          item.userEmail,
+          item.userName,
+          item.category,
+          item.status,
+          item.title,
+          item.message,
+          item.imageDataUrl || '',
+          item.page,
+          item.createdAt,
+        ],
+      );
+      return item;
+    }
+
+    let existing: UserFeedbackItem[] = [];
+    try {
+      const raw = await fs.readFile(this.feedbackFilePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) existing = parsed as UserFeedbackItem[];
+    } catch {
+      existing = [];
+    }
+    existing.unshift(item);
+    await fs.mkdir(path.dirname(this.feedbackFilePath), { recursive: true });
+    await fs.writeFile(
+      this.feedbackFilePath,
+      JSON.stringify(existing.slice(0, 500), null, 2),
+      'utf8',
+    );
+    return item;
+  }
+
+  async updateFeedbackStatus(id: string, status: FeedbackStatus): Promise<UserFeedbackItem | null> {
+    if (this.pool) {
+      const res = await this.pool.query<{
+        id: string;
+        user_id: string;
+        user_email: string;
+        user_name: string;
+        category: string;
+        status: string;
+        title: string;
+        message: string;
+        image_data_url: string;
+        page: string;
+        created_at: Date | string;
+      }>(
+        `UPDATE user_feedback
+         SET status = $2
+         WHERE id = $1
+         RETURNING id, user_id, user_email, user_name, category, status, title, message, image_data_url, page, created_at`,
+        [id, status],
+      );
+      if (res.rows.length === 0) return null;
+      const r = res.rows[0];
+      return {
+        id: r.id,
+        userId: r.user_id,
+        userEmail: r.user_email,
+        userName: r.user_name,
+        category: r.category === 'bug' || r.category === 'feature' ? r.category : 'general',
+        status: r.status === 'todo' || r.status === 'resolved' ? r.status : 'request',
+        title: r.title || '',
+        message: r.message,
+        ...(r.image_data_url ? { imageDataUrl: r.image_data_url } : {}),
+        page: r.page,
+        createdAt:
+          r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+      };
+    }
+
+    try {
+      const raw = await fs.readFile(this.feedbackFilePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return null;
+      const list = parsed as UserFeedbackItem[];
+      const target = list.find((f) => f.id === id);
+      if (!target) return null;
+      target.status = status;
+      await fs.writeFile(this.feedbackFilePath, JSON.stringify(list, null, 2), 'utf8');
+      return target;
+    } catch {
+      return null;
+    }
+  }
+
+  async listFeedback(limit = 100): Promise<UserFeedbackItem[]> {
+    if (this.pool) {
+      const res = await this.pool
+        .query<{
+          id: string;
+          user_id: string;
+          user_email: string;
+          user_name: string;
+          category: string;
+          status: string;
+          title: string;
+          message: string;
+          image_data_url: string;
+          page: string;
+          created_at: Date | string;
+        }>(
+          `SELECT id, user_id, user_email, user_name, category, status, title, message, image_data_url, page, created_at
+           FROM user_feedback
+           ORDER BY created_at DESC
+           LIMIT $1`,
+          [limit],
+        )
+        .catch(() => ({ rows: [] }));
+      return res.rows.map((r) => ({
+        id: r.id,
+        userId: r.user_id,
+        userEmail: r.user_email,
+        userName: r.user_name,
+        category:
+          r.category === 'bug' || r.category === 'feature' ? r.category : 'general',
+        status:
+          r.status === 'todo' || r.status === 'resolved' ? r.status : 'request',
+        title: r.title || '',
+        message: r.message,
+        ...(r.image_data_url ? { imageDataUrl: r.image_data_url } : {}),
+        page: r.page,
+        createdAt:
+          r.created_at instanceof Date ? r.created_at.toISOString() : String(r.created_at),
+      }));
+    }
+
+    try {
+      const raw = await fs.readFile(this.feedbackFilePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      return (parsed as UserFeedbackItem[]).slice(0, limit).map((f) => ({
+        ...f,
+        status: f.status === 'todo' || f.status === 'resolved' ? f.status : 'request',
+        title: f.title || '',
+      }));
+    } catch {
+      return [];
+    }
   }
 
   async recordTrafficEvent(params: {

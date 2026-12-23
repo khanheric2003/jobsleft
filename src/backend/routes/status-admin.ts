@@ -3,6 +3,8 @@ import type {
   AuthUser,
   ExtensionApprovalStatus,
   ExtensionBrowserId,
+  FeedbackCategory,
+  FeedbackStatus,
   PublicStatusResponse,
   ServiceHealthStatus,
 } from '../../shared/types.js';
@@ -89,6 +91,102 @@ export function createStatusAdminRouter(
     }),
   );
 
+  // Authenticated user feedback submission: POST /api/feedback
+  router.post(
+    '/feedback',
+    asyncHandler(async (req, res) => {
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const title = typeof body.title === 'string' ? body.title.trim() : '';
+      const message = typeof body.message === 'string' ? body.message.trim() : '';
+
+      if (!title || title.length < 3 || title.length > 100) {
+        res.status(400).json({
+          ok: false,
+          error: 'Title must be between 3 and 100 characters.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      if (!message || message.length < 3 || message.length > 1000) {
+        res.status(400).json({
+          ok: false,
+          error: 'Description must be between 3 and 1000 characters.',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+
+      let imageDataUrl: string | undefined;
+      if (typeof body.imageDataUrl === 'string' && body.imageDataUrl.trim()) {
+        const trimmedImg = body.imageDataUrl.trim();
+        if (!/^data:image\/(png|jpeg|jpg|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmedImg)) {
+          res.status(400).json({
+            ok: false,
+            error: 'Attached picture must be a valid PNG, JPEG, or WebP image.',
+            code: 'VALIDATION_ERROR',
+          });
+          return;
+        }
+        // ~2 MB binary image is ~2.75 MB in base64
+        if (trimmedImg.length > 2_900_000) {
+          res.status(400).json({
+            ok: false,
+            error: 'Attached picture is too large (max 2 MB).',
+            code: 'VALIDATION_ERROR',
+          });
+          return;
+        }
+        imageDataUrl = trimmedImg;
+      }
+
+      const rawCat = typeof body.category === 'string' ? body.category : 'general';
+      const category: FeedbackCategory =
+        rawCat === 'bug' || rawCat === 'feature' ? rawCat : 'general';
+      const page = typeof body.page === 'string' ? body.page : '/';
+      const authUser = res.locals.authUser as AuthUser | null | undefined;
+
+      const feedback = await statusStore.submitFeedback({
+        userId: authUser?.id || 'local_owner',
+        userEmail: authUser?.email || '',
+        userName: authUser?.displayName || 'Local User',
+        category,
+        title,
+        message,
+        imageDataUrl,
+        page,
+      });
+      res.status(201).json({ ok: true, feedback });
+    }),
+  );
+
+  // Owner-only feedback status label update: PATCH /api/admin/feedback/:id
+  router.patch(
+    '/admin/feedback/:id',
+    asyncHandler(async (req, res) => {
+      if (!requireOwner(res)) return;
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const status = body.status;
+      if (status !== 'request' && status !== 'todo' && status !== 'resolved') {
+        res.status(400).json({
+          ok: false,
+          error: 'status must be request, todo, or resolved',
+          code: 'VALIDATION_ERROR',
+        });
+        return;
+      }
+      const updated = await statusStore.updateFeedbackStatus(req.params.id, status as FeedbackStatus);
+      if (!updated) {
+        res.status(404).json({
+          ok: false,
+          error: 'Feedback item not found',
+          code: 'NOT_FOUND',
+        });
+        return;
+      }
+      res.json({ ok: true, feedback: updated });
+    }),
+  );
+
   // Owner-only Admin overview & stats: GET /api/admin/overview?range=24h|7d|30d|all
   router.get(
     '/admin/overview',
@@ -99,14 +197,16 @@ export function createStatusAdminRouter(
         rawRange === '24h' || rawRange === '7d' || rawRange === '30d' || rawRange === 'all'
           ? rawRange
           : '7d';
-      const [stats, systemStatus] = await Promise.all([
+      const [stats, systemStatus, feedback] = await Promise.all([
         statusStore.getAdminOverviewStats(range),
         statusStore.getSystemStatus(),
+        statusStore.listFeedback(100),
       ]);
       res.json({
         ok: true,
         stats,
         systemStatus,
+        feedback,
       });
     }),
   );

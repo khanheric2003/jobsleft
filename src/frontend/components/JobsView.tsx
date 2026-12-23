@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApplicationRecord, JobPosting, JobSource } from '../../shared/types.js';
 import { isSampleFixtureJob, resolveJobApplyUrl } from '../../shared/url-helper.js';
 import { apiClient } from '../api/client.js';
+import { AppInfoFooter } from './AppInfoFooter.js';
 import {
   BanIcon,
   ClockIcon,
@@ -28,6 +29,10 @@ interface JobsViewProps {
   onApplicationUpdated: () => Promise<void>;
   onTailorJob: (jobId: string) => void;
   defaultQuery?: string;
+  appVersion?: string;
+  onOpenPrivacy?: () => void;
+  onOpenStatus?: () => void;
+  onReplayWalkthrough?: () => void;
 }
 
 type FeedTab = 'recommended' | 'liked' | 'applied' | 'external';
@@ -103,6 +108,10 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onApplicationUpdated,
   onTailorJob,
   defaultQuery,
+  appVersion,
+  onOpenPrivacy,
+  onOpenStatus,
+  onReplayWalkthrough,
 }) => {
   const [feedTab, setFeedTab] = useState<FeedTab>('recommended');
   const [sourceFilter, setSourceFilter] = useState<JobSource | 'all'>('all');
@@ -864,6 +873,14 @@ export const JobsView: React.FC<JobsViewProps> = ({
               </button>
             </div>
           </div>
+
+          <AppInfoFooter
+            variant="rail"
+            appVersion={appVersion}
+            onOpenPrivacy={onOpenPrivacy}
+            onOpenStatus={onOpenStatus}
+            onReplayWalkthrough={onReplayWalkthrough}
+          />
         </aside>
       </div>
     </div>

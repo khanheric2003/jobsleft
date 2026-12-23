@@ -14,6 +14,7 @@ import {
 } from './api/client.js';
 import { AdminView } from './components/AdminView.js';
 import { AgentAutoPilotView, type AgentQueueEntry } from './components/AgentAutoPilotView.js';
+import { AppInfoFooter } from './components/AppInfoFooter.js';
 import { AppWalkthrough, type WalkthroughTabId } from './components/AppWalkthrough.js';
 import { ApplicationsTrackerView } from './components/ApplicationsTrackerView.js';
 import { AuthView } from './components/AuthView.js';
@@ -939,6 +940,16 @@ export const App: React.FC = () => {
           <JobsView
             jobs={jobs}
             defaultQuery={userProfile?.targetRoles?.[0] || ''}
+            appVersion={publicStatus?.appVersion || '0.2.1'}
+            onOpenPrivacy={() => {
+              window.history.pushState({}, '', '/privacy');
+              setIsPrivacyRoute(true);
+            }}
+            onOpenStatus={() => {
+              window.history.pushState({}, '', '/status');
+              setIsStatusRoute(true);
+            }}
+            onReplayWalkthrough={() => setWalkthroughReplayOpen(true)}
             applicationsByJobId={applicationsByJobId}
             agentQueueIds={agentQueueIds}
             onToggleAgentQueue={handleToggleAgentQueue}
@@ -1015,6 +1026,22 @@ export const App: React.FC = () => {
               window.history.pushState({}, '', '/status');
               setIsStatusRoute(true);
             }}
+          />
+        )}
+
+        {activeTab !== 'jobs' && (
+          <AppInfoFooter
+            variant="inline"
+            appVersion={publicStatus?.appVersion || '0.2.1'}
+            onOpenPrivacy={() => {
+              window.history.pushState({}, '', '/privacy');
+              setIsPrivacyRoute(true);
+            }}
+            onOpenStatus={() => {
+              window.history.pushState({}, '', '/status');
+              setIsStatusRoute(true);
+            }}
+            onReplayWalkthrough={() => setWalkthroughReplayOpen(true)}
           />
         )}
       </main>

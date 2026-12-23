@@ -569,6 +569,23 @@ export interface AdminPeriodSummary {
   prevJobsApplied: number;
 }
 
+export type FeedbackCategory = 'bug' | 'feature' | 'general';
+export type FeedbackStatus = 'request' | 'todo' | 'resolved';
+
+export interface UserFeedbackItem {
+  id: string;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  category: FeedbackCategory;
+  status: FeedbackStatus;
+  title: string;
+  message: string;
+  imageDataUrl?: string;
+  page: string;
+  createdAt: string;
+}
+
 export interface AdminOverviewStats {
   range: AdminTimeRange;
   totalUsers: number;

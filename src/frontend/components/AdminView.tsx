@@ -8,8 +8,10 @@ import type {
   AnnouncementDisplayMode,
   ExtensionApprovalStatus,
   ExtensionBrowserId,
+  FeedbackStatus,
   ServiceHealthStatus,
   SystemStatusConfig,
+  UserFeedbackItem,
 } from '../../shared/types.js';
 import { apiClient } from '../api/client.js';
 
@@ -410,10 +412,13 @@ const ActivityOverTimeChart: React.FC<{
 };
 
 export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPublicStatus }) => {
-  const [adminTab, setAdminTab] = useState<'stats' | 'status' | 'users'>('stats');
+  const [adminTab, setAdminTab] = useState<'stats' | 'status' | 'users' | 'feedback'>('stats');
   const [timeRange, setTimeRange] = useState<AdminTimeRange>('7d');
   const [selectedMetric, setSelectedMetric] = useState<MetricSeriesKey>('all');
   const [stats, setStats] = useState<AdminOverviewStats | null>(null);
+  const [feedbackList, setFeedbackList] = useState<UserFeedbackItem[]>([]);
+  const [feedbackFilter, setFeedbackFilter] = useState<'all' | FeedbackStatus>('all');
+  const [updatingFeedbackId, setUpdatingFeedbackId] = useState<string | null>(null);
   const [statusDraft, setStatusDraft] = useState<SystemStatusConfig | null>(null);
   const [userSearch, setUserSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -427,6 +432,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
     try {
       const res = await apiClient.getAdminOverview(rangeToLoad);
       setStats(res.stats);
+      setFeedbackList(res.feedback ?? []);
       setStatusDraft((prev) => prev ?? res.systemStatus);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load admin overview');
@@ -476,6 +482,19 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
       setError(err instanceof Error ? err.message : 'Failed to save system status');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleUpdateFeedbackStatus(id: string, nextStatus: FeedbackStatus) {
+    setUpdatingFeedbackId(id);
+    setError(null);
+    try {
+      const res = await apiClient.updateAdminFeedbackStatus(id, nextStatus);
+      setFeedbackList((prev) => prev.map((f) => (f.id === id ? res.feedback : f)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update feedback status');
+    } finally {
+      setUpdatingFeedbackId(null);
     }
   }
 
@@ -594,6 +613,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
               { id: 'stats', label: 'Statistics & Analytics' },
               { id: 'status', label: 'Status, Extensions & Announcements' },
               { id: 'users', label: `Registered Users (${stats?.totalUsers ?? 0})` },
+              { id: 'feedback', label: `Feedback (${feedbackList.length})` },
             ] as const
           ).map((tab) => {
             const active = adminTab === tab.id;
@@ -1273,6 +1293,184 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {/* TAB 4: USER FEEDBACK */}
+      {adminTab === 'feedback' && (
+        <section className="card stack-sm" data-testid="admin-feedback-list">
+          <div className="row-between" style={{ flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <h3 style={{ margin: '0 0 2px', fontSize: 16, fontWeight: 800 }}>
+                User Feedback ({feedbackList.length})
+              </h3>
+              <p className="muted-sm" style={{ margin: 0 }}>
+                Triage incoming bug reports and feature requests: <strong>Request</strong> →{' '}
+                <strong>To Do</strong> → <strong>Resolved</strong>.
+              </p>
+            </div>
+            <div className="row-wrap" style={{ gap: 6 }}>
+              {(
+                [
+                  { id: 'all', label: `All (${feedbackList.length})` },
+                  {
+                    id: 'request',
+                    label: `Request (${feedbackList.filter((f) => f.status === 'request').length})`,
+                  },
+                  {
+                    id: 'todo',
+                    label: `To Do (${feedbackList.filter((f) => f.status === 'todo').length})`,
+                  },
+                  {
+                    id: 'resolved',
+                    label: `Resolved (${feedbackList.filter((f) => f.status === 'resolved').length})`,
+                  },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`btn btn-sm ${feedbackFilter === tab.id ? 'btn-mint' : 'btn-secondary'}`}
+                  onClick={() => setFeedbackFilter(tab.id)}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {feedbackList.filter((f) => feedbackFilter === 'all' || f.status === feedbackFilter)
+            .length === 0 ? (
+            <div className="muted-sm" style={{ padding: '16px 0' }}>
+              No feedback items match this filter.
+            </div>
+          ) : (
+            <div className="stack-sm">
+              {feedbackList
+                .filter((f) => feedbackFilter === 'all' || f.status === feedbackFilter)
+                .map((fb) => {
+                  const statusStyle =
+                    fb.status === 'resolved'
+                      ? { bg: 'var(--mint-soft)', color: '#065f46', label: 'Resolved' }
+                      : fb.status === 'todo'
+                        ? { bg: '#e0f2fe', color: '#0369a1', label: 'To Do' }
+                        : { bg: '#fef3c7', color: '#92400e', label: 'Request' };
+                  return (
+                    <div key={fb.id} className="subcard">
+                      <div
+                        className="row-between"
+                        style={{ marginBottom: 8, flexWrap: 'wrap', gap: 8 }}
+                      >
+                        <div className="row-wrap" style={{ gap: 8 }}>
+                          <span
+                            className="pill"
+                            style={{
+                              background: statusStyle.bg,
+                              color: statusStyle.color,
+                              fontWeight: 700,
+                            }}
+                          >
+                            {statusStyle.label}
+                          </span>
+                          <span
+                            className={`pill ${
+                              fb.category === 'bug'
+                                ? 'pill-warn-soft'
+                                : fb.category === 'feature'
+                                  ? 'pill-mint-soft'
+                                  : 'pill-neutral-soft'
+                            }`}
+                          >
+                            {fb.category.toUpperCase()}
+                          </span>
+                          <strong style={{ fontSize: 13 }}>{fb.userName || 'User'}</strong>
+                          {fb.userEmail && (
+                            <span className="muted-sm" style={{ fontSize: 12 }}>
+                              ({fb.userEmail})
+                            </span>
+                          )}
+                        </div>
+                        <div className="row-wrap" style={{ gap: 8, alignItems: 'center' }}>
+                          <span className="muted-sm" style={{ fontSize: 11.5 }}>
+                            {new Date(fb.createdAt).toLocaleString()} · {fb.page}
+                          </span>
+                          <select
+                            aria-label={`Label status for ${fb.title || fb.id}`}
+                            value={fb.status}
+                            disabled={updatingFeedbackId === fb.id}
+                            onChange={(e) =>
+                              void handleUpdateFeedbackStatus(
+                                fb.id,
+                                e.target.value as FeedbackStatus,
+                              )
+                            }
+                            data-testid={`admin-feedback-status-${fb.id}`}
+                            style={{
+                              padding: '4px 8px',
+                              borderRadius: 8,
+                              border: '1px solid #cbd5e1',
+                              fontSize: 12,
+                              fontWeight: 600,
+                              background: '#ffffff',
+                            }}
+                          >
+                            <option value="request">Request</option>
+                            <option value="todo">To Do</option>
+                            <option value="resolved">Resolved</option>
+                          </select>
+                        </div>
+                      </div>
+                      {fb.title && (
+                        <div
+                          style={{
+                            fontWeight: 800,
+                            fontSize: 14.5,
+                            color: '#0f172a',
+                            marginBottom: 4,
+                          }}
+                        >
+                          {fb.title}
+                        </div>
+                      )}
+                      <p
+                        style={{
+                          margin: 0,
+                          fontSize: 13.5,
+                          color: '#334155',
+                          whiteSpace: 'pre-wrap',
+                          lineHeight: 1.5,
+                        }}
+                      >
+                        {fb.message}
+                      </p>
+                      {fb.imageDataUrl && (
+                        <div style={{ marginTop: 10 }}>
+                          <a
+                            href={fb.imageDataUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="Open attached screenshot full-size"
+                          >
+                            <img
+                              src={fb.imageDataUrl}
+                              alt={`Attachment for ${fb.title || 'feedback'}`}
+                              style={{
+                                maxWidth: 260,
+                                maxHeight: 180,
+                                borderRadius: 10,
+                                border: '1px solid var(--border)',
+                                objectFit: 'contain',
+                                background: '#ffffff',
+                              }}
+                            />
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          )}
         </section>
       )}
     </div>

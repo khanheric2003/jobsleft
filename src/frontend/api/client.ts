@@ -17,6 +17,8 @@ import type {
   ExtensionReleaseStatus,
   ExtensionSyncState,
   ExtractedJdRequirements,
+  FeedbackCategory,
+  FeedbackStatus,
   JobPosting,
   JobSource,
   LlmProviderType,
@@ -35,6 +37,7 @@ import type {
   TailoredResume,
   TruthfulnessGuardSummary,
   TruthfulnessStrictness,
+  UserFeedbackItem,
   UserProfile,
 } from '../../shared/types.js';
 
@@ -744,8 +747,32 @@ export const apiClient = {
     ok: true;
     stats: AdminOverviewStats;
     systemStatus: SystemStatusConfig;
+    feedback?: UserFeedbackItem[];
   }> {
     return requestJson(`/api/admin/overview?range=${encodeURIComponent(range)}`);
+  },
+
+  submitFeedback(payload: {
+    category: FeedbackCategory;
+    title: string;
+    message: string;
+    imageDataUrl?: string;
+    page?: string;
+  }): Promise<{ ok: true; feedback: UserFeedbackItem }> {
+    return requestJson('/api/feedback', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateAdminFeedbackStatus(
+    id: string,
+    status: FeedbackStatus,
+  ): Promise<{ ok: true; feedback: UserFeedbackItem }> {
+    return requestJson(`/api/admin/feedback/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
   },
 
   updateAdminStatus(patch: {

@@ -560,6 +560,58 @@ describe('backend integration suite', () => {
       expect(pub2.extensions.chrome.approvedVersion).toBe('0.1.1');
       expect(pub2.announcement.enabled).toBe(true);
       expect(pub2.announcement.title).toBe('Chrome Extension Live');
+
+      // 7. Member submits feedback with title, description & 1 picture -> defaults to 'request'
+      const tinyPngBase64 =
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const fbRes = await fetch(`${statusServer.baseUrl}/api/feedback`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', cookie: memberCookie },
+        body: JSON.stringify({
+          category: 'feature',
+          title: 'Horizontal match bar feedback',
+          message: 'Love the new horizontal match score bar!',
+          imageDataUrl: tinyPngBase64,
+          page: '/jobs',
+        }),
+      });
+      expect(fbRes.status).toBe(201);
+      const fbCreated = (await fbRes.json()) as {
+        feedback: { id: string; status: string; title: string; imageDataUrl?: string };
+      };
+      expect(fbCreated.feedback.status).toBe('request');
+      expect(fbCreated.feedback.title).toBe('Horizontal match bar feedback');
+      expect(fbCreated.feedback.imageDataUrl).toBe(tinyPngBase64);
+
+      // 8. Owner updates feedback status label: request -> todo -> resolved
+      const labelRes = await fetch(
+        `${statusServer.baseUrl}/api/admin/feedback/${fbCreated.feedback.id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', cookie: ownerCookie },
+          body: JSON.stringify({ status: 'todo' }),
+        },
+      );
+      expect(labelRes.status).toBe(200);
+      const labeled = (await labelRes.json()) as { feedback: { status: string } };
+      expect(labeled.feedback.status).toBe('todo');
+
+      const ownerWithFbRes = await fetch(`${statusServer.baseUrl}/api/admin/overview`, {
+        headers: { cookie: ownerCookie },
+      });
+      const ownerWithFb = (await ownerWithFbRes.json()) as {
+        feedback: Array<{
+          category: string;
+          status: string;
+          title: string;
+          message: string;
+          userEmail: string;
+        }>;
+      };
+      expect(ownerWithFb.feedback.length).toBe(1);
+      expect(ownerWithFb.feedback[0].category).toBe('feature');
+      expect(ownerWithFb.feedback[0].status).toBe('todo');
+      expect(ownerWithFb.feedback[0].userEmail).toBe('member@example.com');
     } finally {
       await statusServer.close();
     }

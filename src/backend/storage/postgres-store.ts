@@ -136,6 +136,24 @@ export async function initPostgresSchema(pool: Pool): Promise<void> {
       device_type TEXT NOT NULL DEFAULT 'Desktop'
     );
     CREATE INDEX IF NOT EXISTS idx_traffic_logs_created_at ON traffic_logs (created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS user_feedback (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      user_email TEXT NOT NULL DEFAULT '',
+      user_name TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'general',
+      status TEXT NOT NULL DEFAULT 'request',
+      title TEXT NOT NULL DEFAULT '',
+      message TEXT NOT NULL,
+      image_data_url TEXT NOT NULL DEFAULT '',
+      page TEXT NOT NULL DEFAULT '/',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'request';
+    ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS title TEXT NOT NULL DEFAULT '';
+    ALTER TABLE user_feedback ADD COLUMN IF NOT EXISTS image_data_url TEXT NOT NULL DEFAULT '';
+    CREATE INDEX IF NOT EXISTS idx_user_feedback_created_at ON user_feedback (created_at DESC);
   `);
 }
 

@@ -106,7 +106,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               color: '#0f172a',
             }}
           >
-            JobsLeft Privacy Policy
+            JobsLeft Privacy Policy &amp; Terms of Use
           </h1>
           <p style={{ margin: '0 0 28px', color: '#4b5563', fontSize: 15 }}>
             JobsLeft (web application and Chrome / Microsoft Edge MV3 browser extension) is a
@@ -193,6 +193,26 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({ onBack }) 
               Disclaimer: JobsLeft is an independent open-source portfolio project and is not
               affiliated with or endorsed by Jobright.
             </p>
+          </section>
+
+          <section style={{ marginBottom: 24 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, margin: '0 0 8px', color: '#0f172a' }}>
+              5. Terms of Use
+            </h2>
+            <ul style={{ margin: 0, paddingLeft: 20, color: '#374151', fontSize: 14.5 }}>
+              <li>
+                JobsLeft is provided &ldquo;as is&rdquo; under the MIT open-source license without
+                warranty of any kind.
+              </li>
+              <li>
+                You are responsible for reviewing all AI-generated resumes, cover letters, and
+                autofilled application forms before submitting them to employers.
+              </li>
+              <li>
+                Please respect the terms of service of third-party job boards and employer portals
+                when importing jobs or autofilling forms.
+              </li>
+            </ul>
           </section>
 
           <section>
