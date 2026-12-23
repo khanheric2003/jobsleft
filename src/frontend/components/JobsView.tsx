@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApplicationRecord, JobPosting, JobSource } from '../../shared/types.js';
 import { isSampleFixtureJob, resolveJobApplyUrl } from '../../shared/url-helper.js';
 import { apiClient } from '../api/client.js';
@@ -27,6 +27,7 @@ interface JobsViewProps {
   onJobsUpdated: (jobs?: JobPosting[]) => Promise<void>;
   onApplicationUpdated: () => Promise<void>;
   onTailorJob: (jobId: string) => void;
+  defaultQuery?: string;
 }
 
 type FeedTab = 'recommended' | 'liked' | 'applied' | 'external';
@@ -100,6 +101,7 @@ export const JobsView: React.FC<JobsViewProps> = ({
   onJobsUpdated,
   onApplicationUpdated,
   onTailorJob,
+  defaultQuery,
 }) => {
   const [feedTab, setFeedTab] = useState<FeedTab>('recommended');
   const [sourceFilter, setSourceFilter] = useState<JobSource | 'all'>('all');
@@ -110,7 +112,13 @@ export const JobsView: React.FC<JobsViewProps> = ({
   const [discoveringLive, setDiscoveringLive] = useState(false);
   const [clearingRecommended, setClearingRecommended] = useState(false);
   const [failedLogoIds, setFailedLogoIds] = useState<Record<string, boolean>>({});
-  const [liveQuery, setLiveQuery] = useState('software engineer');
+  const [liveQuery, setLiveQuery] = useState(defaultQuery?.trim() || '');
+  const liveQueryTouchedRef = useRef(false);
+  useEffect(() => {
+    if (!liveQueryTouchedRef.current && defaultQuery?.trim()) {
+      setLiveQuery(defaultQuery.trim());
+    }
+  }, [defaultQuery]);
   const [liveLocation, setLiveLocation] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [savingTrackerId, setSavingTrackerId] = useState<string | null>(null);
@@ -405,9 +413,12 @@ export const JobsView: React.FC<JobsViewProps> = ({
           type="text"
           className="filter-pill-select"
           style={{ minWidth: 180 }}
-          placeholder="Role / skill (e.g. Full Stack)"
+          placeholder="Role / skill (e.g. Financial Analyst, Software Engineer)"
           value={liveQuery}
-          onChange={(e) => setLiveQuery(e.target.value)}
+          onChange={(e) => {
+            liveQueryTouchedRef.current = true;
+            setLiveQuery(e.target.value);
+          }}
           aria-label="Live job search query"
         />
         <input

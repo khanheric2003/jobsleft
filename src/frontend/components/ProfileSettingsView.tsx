@@ -10,6 +10,10 @@ import type {
   UserProfile,
 } from '../../shared/types.js';
 import {
+  getRoleAutofillPresets,
+  ONBOARDING_ROLE_OPTIONS,
+} from '../../shared/constants.js';
+import {
   apiClient,
   type CommercialPresetInfo,
   type ConfigResponse,
@@ -84,6 +88,7 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   const [savingMaster, setSavingMaster] = useState(false);
   const [newCustomQ, setNewCustomQ] = useState('');
   const [newCustomA, setNewCustomA] = useState('');
+  const [newTargetRole, setNewTargetRole] = useState('');
   const [showAdvancedAutofill, setShowAdvancedAutofill] = useState(true);
   const [savingConfig, setSavingConfig] = useState(false);
 
@@ -1200,6 +1205,116 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
               </label>
             </div>
 
+            {/* Target Roles (drives Advanced Autofill presets & live job search) */}
+            <div className="subcard" style={{ marginTop: 14, marginBottom: 14 }}>
+              <div style={{ marginBottom: 8 }}>
+                <strong style={{ fontSize: 13.5 }}>Target Roles / Preferred Positions</strong>
+                <p className="muted-sm" style={{ margin: '2px 0 0' }}>
+                  Select the roles you are targeting — this tailors your Advanced Autofill questions
+                  below (e.g., Finance vs. Engineering vs. Business) and pre-fills Live Job Search.
+                </p>
+              </div>
+              <div className="row-wrap" style={{ gap: 6, marginBottom: 10 }}>
+                {(profile.targetRoles ?? []).map((role) => (
+                  <span
+                    key={role}
+                    className="pill pill-mint-soft"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                  >
+                    {role}
+                    <button
+                      type="button"
+                      aria-label={`Remove ${role}`}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        cursor: 'pointer',
+                        padding: 0,
+                        fontWeight: 700,
+                        color: 'inherit',
+                      }}
+                      onClick={() =>
+                        updateProfileDraft({
+                          ...profile,
+                          targetRoles: (profile.targetRoles ?? []).filter((r) => r !== role),
+                        })
+                      }
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {(profile.targetRoles ?? []).length === 0 && (
+                  <span className="muted-sm">No target roles selected yet.</span>
+                )}
+              </div>
+              <div className="row-wrap" style={{ gap: 6, marginBottom: 8 }}>
+                {ONBOARDING_ROLE_OPTIONS.flatMap((g) => g.roles.slice(0, 3))
+                  .filter(
+                    (role) =>
+                      !(profile.targetRoles ?? []).some(
+                        (r) => r.toLowerCase() === role.toLowerCase(),
+                      ),
+                  )
+                  .slice(0, 10)
+                  .map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() =>
+                        updateProfileDraft({
+                          ...profile,
+                          targetRoles: [...(profile.targetRoles ?? []), role],
+                        })
+                      }
+                    >
+                      + {role}
+                    </button>
+                  ))}
+              </div>
+              <div className="row-wrap" style={{ gap: 8 }}>
+                <input
+                  type="text"
+                  placeholder="Add a custom role (e.g. Actuarial Analyst, Investment Banking)"
+                  value={newTargetRole}
+                  onChange={(e) => setNewTargetRole(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      const clean = newTargetRole.trim();
+                      if (!clean) return;
+                      if (!(profile.targetRoles ?? []).some((r) => r.toLowerCase() === clean.toLowerCase())) {
+                        updateProfileDraft({
+                          ...profile,
+                          targetRoles: [...(profile.targetRoles ?? []), clean],
+                        });
+                      }
+                      setNewTargetRole('');
+                    }
+                  }}
+                  style={{ flex: 1, minWidth: 220 }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const clean = newTargetRole.trim();
+                    if (!clean) return;
+                    if (!(profile.targetRoles ?? []).some((r) => r.toLowerCase() === clean.toLowerCase())) {
+                      updateProfileDraft({
+                        ...profile,
+                        targetRoles: [...(profile.targetRoles ?? []), clean],
+                      });
+                    }
+                    setNewTargetRole('');
+                  }}
+                >
+                  + Add Role
+                </button>
+              </div>
+            </div>
+
             <h4 className="subsection-heading">Education</h4>
             <div className="stack-sm">
               {(profile.education ?? []).map((edu, idx) => (
@@ -1788,30 +1903,15 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                         type: 'select' as const,
                         options: ['Yes', 'No'],
                       },
-                      {
-                        key: 'software development',
-                        label: 'Software Development experience (years, optional)',
+                      ...getRoleAutofillPresets(
+                        profile.targetRoles,
+                        masterResume?.skills ?? [],
+                      ).map((p) => ({
+                        key: p.key,
+                        label: p.label,
                         type: 'text' as const,
-                        placeholder: 'e.g. 3',
-                      },
-                      {
-                        key: 'python',
-                        label: 'Python experience (years, optional)',
-                        type: 'text' as const,
-                        placeholder: 'e.g. 4',
-                      },
-                      {
-                        key: 'continuous integration',
-                        label: 'CI/CD experience (years, optional)',
-                        type: 'text' as const,
-                        placeholder: 'e.g. 2',
-                      },
-                      {
-                        key: 'azure cli',
-                        label: 'Azure / Azure CLI experience (years, optional)',
-                        type: 'text' as const,
-                        placeholder: 'e.g. 2',
-                      },
+                        placeholder: p.placeholder,
+                      })),
                     ].map((preset) => {
                       const val = profile.customAnswers?.[preset.key] ?? '';
                       const setVal = (nextVal: string) => {
@@ -1845,6 +1945,33 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                     })}
                   </div>
 
+                  {/* Quick-add chips from user's own Master Resume skills */}
+                  {(masterResume?.skills ?? []).length > 0 && (
+                    <div style={{ marginTop: 4 }}>
+                      <span className="muted-sm" style={{ display: 'block', marginBottom: 6 }}>
+                        Quick-add from your resume skills (click to pre-fill a custom experience answer):
+                      </span>
+                      <div className="row-wrap" style={{ gap: 6 }}>
+                        {(masterResume?.skills ?? [])
+                          .filter((s) => !profile.customAnswers?.[s.toLowerCase()])
+                          .slice(0, 12)
+                          .map((skill) => (
+                            <button
+                              key={skill}
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              onClick={() => {
+                                setNewCustomQ(skill.toLowerCase());
+                                if (!newCustomA) setNewCustomA('2');
+                              }}
+                            >
+                              + {skill}
+                            </button>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Custom Niche Q&A pairs */}
                   <div style={{ marginTop: 6 }}>
                     <strong style={{ fontSize: 12.5 }}>Custom Niche Question / Skill Overrides</strong>
@@ -1870,10 +1997,10 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
                     </div>
                     <div className="form-grid" style={{ marginTop: 8, alignItems: 'end' }}>
                       <label className="field">
-                        <span>Question or Skill Keyword (e.g. React, Docker, Clearance)</span>
+                        <span>Question or Skill Keyword (e.g. Financial Modeling, Excel, React, CPA, Clearance)</span>
                         <input
                           type="text"
-                          placeholder="e.g. React"
+                          placeholder="e.g. Financial Modeling"
                           value={newCustomQ}
                           onChange={(e) => setNewCustomQ(e.target.value)}
                         />
