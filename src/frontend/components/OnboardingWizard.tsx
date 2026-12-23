@@ -85,10 +85,11 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
     setError(null);
     setStatusMsg(null);
     try {
-      // 1. Save target roles & mark onboarding completed
+      // 1. Save target roles & mark onboarding completed (walkthrough starts next if not completed)
       const profRes = await apiClient.updateProfile({
         targetRoles: selectedRoles,
         onboardingCompleted: true,
+        walkthroughCompleted: profile.walkthroughCompleted ?? false,
         ...(selectedRoles[0] && !profile.currentTitle ? { currentTitle: selectedRoles[0] } : {}),
       });
 

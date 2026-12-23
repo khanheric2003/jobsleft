@@ -208,6 +208,20 @@ function validateProfilePatch(patch: unknown): asserts patch is Partial<UserProf
   assertOptionalStringArray(patch, 'skills');
   assertOptionalStringArray(patch, 'workCountries');
   assertOptionalStringArray(patch, 'sexualOrientation');
+  assertOptionalStringArray(patch, 'targetRoles');
+
+  if (
+    patch.onboardingCompleted !== undefined &&
+    typeof patch.onboardingCompleted !== 'boolean'
+  ) {
+    throw new HttpError(400, 'onboardingCompleted must be a boolean', 'VALIDATION_ERROR');
+  }
+  if (
+    patch.walkthroughCompleted !== undefined &&
+    typeof patch.walkthroughCompleted !== 'boolean'
+  ) {
+    throw new HttpError(400, 'walkthroughCompleted must be a boolean', 'VALIDATION_ERROR');
+  }
 
   if (
     patch.requiresSponsorship !== undefined &&
