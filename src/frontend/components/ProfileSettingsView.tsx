@@ -250,10 +250,9 @@ export const ProfileSettingsView: React.FC<ProfileSettingsViewProps> = ({
   }
 
   function formatModelLabel(m: OllamaModelInfo): string {
-    const isDefaultModel =
-      Boolean(config?.hostDefaultModel && m.name === config.hostDefaultModel) ||
-      /(?:^|[:\-_])3b(?:$|[:\-_])/i.test(m.name) ||
-      /^3(?:\.\d+)?B$/i.test(m.parameterSize ?? '');
+    const isDefaultModel = Boolean(
+      config?.hostDefaultModel && m.name === config.hostDefaultModel,
+    );
     return isDefaultModel ? `${m.name}-default` : m.name;
   }
 
