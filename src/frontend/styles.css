@@ -52,13 +52,16 @@ textarea {
 .jr-sidebar {
   background: var(--surface);
   border-right: 1px solid var(--border);
-  padding: 18px 14px;
+  padding: clamp(10px, 1.5vh, 16px) 12px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: clamp(8px, 1.1vh, 14px);
   position: sticky;
   top: 0;
-  height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .jr-brand {
@@ -92,8 +95,11 @@ textarea {
 .jr-sidebar-nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  flex: 1;
+  gap: clamp(2px, 0.4vh, 4px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .jr-nav-item {
@@ -104,13 +110,14 @@ textarea {
   border: none;
   background: transparent;
   color: #374151;
-  font-size: 14px;
+  font-size: clamp(13px, 1.55vh, 14px);
   font-weight: 600;
-  padding: 10px 12px;
+  padding: clamp(6px, 0.95vh, 10px) 11px;
   border-radius: 10px;
   cursor: pointer;
   text-align: left;
   transition: background 0.15s ease;
+  flex-shrink: 0;
 }
 
 .jr-nav-item:hover {
@@ -139,25 +146,44 @@ textarea {
 
 .jr-sidebar-footer {
   border-top: 1px solid var(--border);
-  padding-top: 12px;
+  padding-top: clamp(8px, 1vh, 12px);
+  flex-shrink: 0;
 }
 
 .jr-status-stack {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: clamp(4px, 0.6vh, 6px);
 }
 
 .status-pill-header {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11px;
+  font-size: clamp(10.5px, 1.25vh, 11px);
   font-weight: 600;
-  padding: 5px 8px;
+  padding: clamp(3px, 0.55vh, 5px) 8px;
   border-radius: 8px;
   background: var(--surface-muted);
   color: #374151;
+  line-height: 1.25;
+}
+
+@media (max-height: 820px) {
+  .jr-brand {
+    padding: 2px 6px;
+  }
+  .jr-brand-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .jr-brand-name {
+    font-size: 18px;
+  }
+  .jr-sidebar-footer .btn-sm {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
 }
 
 .status-dot {
