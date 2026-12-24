@@ -283,6 +283,7 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Express
       res.locals.authUser = user;
 
       if (user) {
+        statusStore.recordUserSeen(user.id);
         const userStore = await storeManager.getStoreForUser(user);
         storeManager.runWithStore(userStore, () => next());
         return;

@@ -31,6 +31,21 @@ function formatUptime(seconds: number): string {
   return `${mins}m ${seconds % 60}s`;
 }
 
+function formatLastSeen(iso: string | null | undefined, isOnline: boolean): string {
+  if (isOnline) return 'Online';
+  if (!iso) return 'Never';
+  const diffMs = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(diffMs) || diffMs < 0) return new Date(iso).toLocaleString();
+  const mins = Math.floor(diffMs / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Date(iso).toLocaleString();
+}
+
 function formatDelta(current: number, prev: number, range: AdminTimeRange): {
   text: string;
   positive: boolean | null;
@@ -538,7 +553,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
         {
           title: 'Users Registered',
           value: stats.period.usersRegistered,
-          subTotal: `${stats.totalUsers} total · ${stats.activeSessionsUsers} active now`,
+          subTotal: `${stats.totalUsers} total · ${stats.onlineUsersNow} online now`,
           delta: formatDelta(stats.period.usersRegistered, stats.period.prevUsersRegistered, timeRange),
           values: stats.timeSeries.map((p) => p.usersRegistered),
           stroke: '#00b87a',
@@ -801,7 +816,7 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
             }}
           >
             <span>
-              <strong>Active Sessions:</strong> {stats.activeSessionsUsers} / {stats.totalUsers} users
+              <strong>Online Now:</strong> {stats.onlineUsersNow} / {stats.totalUsers} users
               ({stats.activeUsers7d} active in last 7d)
             </span>
             <span>
@@ -1243,11 +1258,11 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
                 <tr>
                   <th>User</th>
                   <th>Role</th>
-                  <th>Session</th>
+                  <th>Cookie</th>
+                  <th>Last Seen</th>
                   <th>Resumes (Base / Tailored)</th>
                   <th>Applications</th>
                   <th>Joined</th>
-                  <th>Last Active</th>
                 </tr>
               </thead>
               <tbody>
@@ -1270,17 +1285,25 @@ export const AdminView: React.FC<AdminViewProps> = ({ onStatusUpdated, onOpenPub
                       <span
                         className={`pill ${u.hasActiveSession ? 'pill-mint-soft' : 'pill-neutral-soft'}`}
                       >
-                        {u.hasActiveSession ? 'Active' : 'Idle'}
+                        {u.hasActiveSession ? 'Valid' : 'None'}
                       </span>
+                    </td>
+                    <td
+                      title={u.lastSeenAt ? new Date(u.lastSeenAt).toLocaleString() : ''}
+                    >
+                      {u.isOnline ? (
+                        <span className="pill pill-mint-soft">● Online</span>
+                      ) : (
+                        <span className="muted-sm">
+                          {formatLastSeen(u.lastSeenAt, u.isOnline)}
+                        </span>
+                      )}
                     </td>
                     <td>
                       {u.baseResumesCount} / {u.tailoredResumesCount}
                     </td>
                     <td>{u.applicationsCount}</td>
                     <td className="muted-sm">{new Date(u.createdAt).toLocaleDateString()}</td>
-                    <td className="muted-sm">
-                      {u.lastActiveAt ? new Date(u.lastActiveAt).toLocaleDateString() : '—'}
-                    </td>
                   </tr>
                 ))}
                 {filteredUsers.length === 0 && (

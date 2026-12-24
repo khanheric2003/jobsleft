@@ -401,6 +401,7 @@ export class SystemStatusStore {
   private readonly authStore: IAuthStore;
   private readonly storeManager: IStoreManager;
   private readonly memoryTrafficLogs: TrafficLogEntry[] = [];
+  private readonly lastSeenByUserId = new Map<string, number>();
   private lastPruneAtMs = 0;
 
   constructor(deps: SystemStatusStoreDeps) {
@@ -409,6 +410,11 @@ export class SystemStatusStore {
     this.feedbackFilePath = path.join(path.resolve(deps.dataDir), 'feedback.json');
     this.authStore = deps.authStore;
     this.storeManager = deps.storeManager;
+  }
+
+  recordUserSeen(userId: string): void {
+    if (!userId) return;
+    this.lastSeenByUserId.set(userId, Date.now());
   }
 
   async submitFeedback(params: {
@@ -969,6 +975,10 @@ export class SystemStatusStore {
         });
       }
 
+      const onlineWindowMs = 60_000;
+      const nowMs = Date.now();
+      let onlineUsersNow = 0;
+
       const users: AdminUserSummary[] = usersRes.rows.map((u) => {
         const createdIso =
           u.created_at instanceof Date ? u.created_at.toISOString() : String(u.created_at);
@@ -976,6 +986,10 @@ export class SystemStatusStore {
         if (Number.isFinite(createdMs)) events.userCreatedMs.push(createdMs);
         const wsKey = u.role === 'owner' ? 'owner' : u.id;
         const ws = wsByUserId.get(wsKey) ?? wsByUserId.get(u.id);
+        const seenMs = this.lastSeenByUserId.get(u.id);
+        const isOnline = Boolean(seenMs && nowMs - seenMs <= onlineWindowMs);
+        if (isOnline) onlineUsersNow += 1;
+        const lastSeenAt = seenMs ? new Date(seenMs).toISOString() : (ws?.updatedAt ?? null);
         return {
           id: u.id,
           displayName: u.display_name,
@@ -983,6 +997,8 @@ export class SystemStatusStore {
           role: u.role === 'owner' ? 'owner' : 'member',
           createdAt: createdIso,
           lastActiveAt: ws?.updatedAt ?? null,
+          lastSeenAt,
+          isOnline,
           hasActiveSession: Boolean(u.has_active_session),
           baseResumesCount: ws?.baseCnt ?? 0,
           tailoredResumesCount: ws?.tailoredCnt ?? 0,
@@ -995,6 +1011,7 @@ export class SystemStatusStore {
       return {
         range,
         totalUsers: users.length,
+        onlineUsersNow,
         activeSessionsUsers: Number(sessionsRes.rows[0]?.cnt ?? 0),
         activeUsers7d,
         totalBaseResumes,
@@ -1038,12 +1055,18 @@ export class SystemStatusStore {
     let totalJobsApplied = 0;
     let activeUsers7d = 0;
     let activeSessionsUsers = 0;
+    let onlineUsersNow = 0;
+    const onlineWindowMs = 60_000;
+    const nowMs = Date.now();
 
     const users: AdminUserSummary[] = [];
     for (const u of rawUsers) {
       if (u.hasActiveSession) activeSessionsUsers += 1;
       const createdMs = Date.parse(u.createdAt);
       if (Number.isFinite(createdMs)) events.userCreatedMs.push(createdMs);
+      const seenMs = this.lastSeenByUserId.get(u.id);
+      const isOnline = Boolean(seenMs && nowMs - seenMs <= onlineWindowMs);
+      if (isOnline) onlineUsersNow += 1;
 
       const userStore = await this.storeManager.getStoreForUser(u);
       const data = await userStore.read();
@@ -1084,6 +1107,8 @@ export class SystemStatusStore {
         role: u.role,
         createdAt: u.createdAt,
         lastActiveAt,
+        lastSeenAt: seenMs ? new Date(seenMs).toISOString() : lastActiveAt,
+        isOnline,
         hasActiveSession: u.hasActiveSession,
         baseResumesCount: baseCnt,
         tailoredResumesCount: tailoredCnt,
@@ -1096,6 +1121,7 @@ export class SystemStatusStore {
     return {
       range,
       totalUsers: users.length,
+      onlineUsersNow,
       activeSessionsUsers,
       activeUsers7d,
       totalBaseResumes,

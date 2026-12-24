@@ -533,6 +533,8 @@ export interface AdminUserSummary {
   role: 'owner' | 'member';
   createdAt: string;
   lastActiveAt: string | null;
+  lastSeenAt: string | null;
+  isOnline: boolean;
   hasActiveSession: boolean;
   baseResumesCount: number;
   tailoredResumesCount: number;
@@ -589,6 +591,7 @@ export interface UserFeedbackItem {
 export interface AdminOverviewStats {
   range: AdminTimeRange;
   totalUsers: number;
+  onlineUsersNow: number;
   activeSessionsUsers: number;
   activeUsers7d: number;
   totalBaseResumes: number;
